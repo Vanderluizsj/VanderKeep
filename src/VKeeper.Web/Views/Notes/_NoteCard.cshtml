@@ -1,21 +1,41 @@
 @using VKeeper.Dominio.Enums
 @using VKeeper.Web.Servicos
-@model (VKeeper.Aplicacao.Notas.ListarNotas.NoteListItemDto Note, bool IsArchivedView, string CurrentUrl)
+@model (VKeeper.Aplicacao.Notas.ListarNotas.NoteListItemDto Note, bool IsArchivedView, string CurrentUrl, bool CanReorder)
 @{
     var note = Model.Note;
     var surfaceClasses = NoteAppearanceDisplay.GetSurfaceClasses(note.Color, note.BackgroundPattern);
     var paletteMenuId = $"palette_{note.Id:N}";
 }
 
-<div class="col">
+<div class="col" data-vkeeper-note-id="@note.Id" draggable="@(Model.CanReorder ? "true" : null)">
     <article class="card note-card h-100 shadow-sm @surfaceClasses @(note.IsPinned ? "note-card-pinned" : "")">
         <div class="card-body d-flex flex-column p-3">
             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                <h2 class="h6 fw-bold mb-0">
-                    <a asp-action="Details" asp-route-id="@note.Id" class="text-decoration-none text-dark stretched-link">
-                        @note.Title
-                    </a>
-                </h2>
+                <div class="d-flex align-items-start gap-1 min-w-0">
+                    @if (Model.CanReorder)
+                    {
+                        <button type="button"
+                                class="vk-drag-handle btn btn-link btn-sm p-0 text-secondary flex-shrink-0"
+                                data-vkeeper-drag-handle
+                                aria-describedby="vkReorderHint"
+                                title="Arraste ou use as setas para reordenar"
+                                aria-label="Reordenar nota @note.Title">
+                            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                <circle cx="5" cy="3.5" r="1.25" />
+                                <circle cx="11" cy="3.5" r="1.25" />
+                                <circle cx="5" cy="8" r="1.25" />
+                                <circle cx="11" cy="8" r="1.25" />
+                                <circle cx="5" cy="12.5" r="1.25" />
+                                <circle cx="11" cy="12.5" r="1.25" />
+                            </svg>
+                        </button>
+                    }
+                    <h2 class="h6 fw-bold mb-0">
+                        <a asp-action="Details" asp-route-id="@note.Id" draggable="false" class="text-decoration-none text-dark stretched-link">
+                            @note.Title
+                        </a>
+                    </h2>
+                </div>
                 <span class="badge @NotePriorityDisplay.GetBadgeClass(note.Priority) flex-shrink-0">
                     @NotePriorityDisplay.GetLabel(note.Priority)
                 </span>

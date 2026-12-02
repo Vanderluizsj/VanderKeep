@@ -4,6 +4,7 @@ using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
 using VKeeper.Aplicacao.Notas.ObterNota;
+using VKeeper.Aplicacao.Notas.ReordenarNotas;
 using VKeeper.Dominio.Enums;
 
 namespace VKeeper.Aplicacao.Notas;
@@ -31,6 +32,8 @@ public interface INoteService
         NoteColor color,
         NoteBackgroundPattern backgroundPattern,
         CancellationToken cancellationToken = default);
+
+    Task<Result> ReorderAsync(ReorderNotesRequest request, CancellationToken cancellationToken = default);
 
     Task<Result> PinAsync(Guid id, CancellationToken cancellationToken = default);
 

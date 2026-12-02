@@ -9,6 +9,6 @@ public sealed record NoteQueryFilter(
     string? SearchTerm = null,
     Guid? CategoryId = null,
     NotePriority? Priority = null,
-    NoteSortBy SortBy = NoteSortBy.UpdatedAtDesc,
+    NoteSortBy SortBy = NoteSortBy.ManualOrder,
     int PageNumber = 1,
     int PageSize = 12);

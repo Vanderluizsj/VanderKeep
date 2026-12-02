@@ -12,6 +12,18 @@ public interface INoteRepository
         bool asNoTracking = false,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Note>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        Guid userId,
+        bool includeDeleted = false,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Note>> ListGroupForReorderAsync(
+        Guid userId,
+        bool isArchived,
+        bool isPinned,
+        CancellationToken cancellationToken = default);
+
     Task<(IReadOnlyList<Note> Items, int TotalCount)> ListPagedAsync(
         NoteQueryFilter filter,
         CancellationToken cancellationToken = default);

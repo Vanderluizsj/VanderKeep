@@ -13,6 +13,11 @@
     var otherNotes = !Model.IsArchivedView
         ? Model.Notes.Items.Where(n => !n.IsPinned).ToList()
         : Model.Notes.Items.ToList();
+    var isManualOrder = Model.Filter.SortBy == NoteSortBy.ManualOrder;
+    var canReorderPinned = isManualOrder && pinnedNotes.Count > 1;
+    var canReorderOthers = isManualOrder && otherNotes.Count > 1;
+    var showReorderControls = canReorderPinned || canReorderOthers;
+    var reorderUrl = Url.Action("Reorder", "Notes");
 }
 
 <section>
@@ -153,6 +158,7 @@
             </select>
 
             <select id="sortBy" name="sortBy" class="form-select form-select-sm w-auto" aria-label="Ordenar notas">
+                <option value="@NoteSortBy.ManualOrder" selected="@(Model.Filter.SortBy == NoteSortBy.ManualOrder)">Ordem personalizada</option>
                 <option value="@NoteSortBy.UpdatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.UpdatedAtDesc)">Última atualização</option>
                 <option value="@NoteSortBy.CreatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.CreatedAtDesc)">Mais recentes</option>
                 <option value="@NoteSortBy.PriorityDesc" selected="@(Model.Filter.SortBy == NoteSortBy.PriorityDesc)">Maior prioridade</option>
@@ -203,13 +209,28 @@
     }
     else
     {
+        @if (showReorderControls)
+        {
+            <form id="vkReorderAntiforgeryForm" method="post" class="d-none">
+                @Html.AntiForgeryToken()
+            </form>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 small text-muted mb-2">
+                <span id="vkReorderHint">Arraste os cartões (ou use as setas na alça) para reordenar.</span>
+                <span data-vkeeper-reorder-feedback class="fw-semibold" role="status" aria-live="polite" aria-atomic="true"></span>
+            </div>
+        }
+
         @if (pinnedNotes.Count > 0)
         {
             <div class="vk-section-heading text-uppercase fw-semibold mb-2">Fixadas</div>
-            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 mb-4">
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 mb-4"
+                 data-vkeeper-sortable="@(canReorderPinned ? "true" : null)"
+                 data-vkeeper-reorder-url="@(canReorderPinned ? reorderUrl : null)"
+                 data-vkeeper-pinned-group="true"
+                 data-vkeeper-archived-view="false">
                 @foreach (var note in pinnedNotes)
                 {
-                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl)" />
+                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl, canReorderPinned)" />
                 }
             </div>
         }
@@ -220,10 +241,14 @@
             {
                 <div class="vk-section-heading text-uppercase fw-semibold mb-2">Outras</div>
             }
-            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3"
+                 data-vkeeper-sortable="@(canReorderOthers ? "true" : null)"
+                 data-vkeeper-reorder-url="@(canReorderOthers ? reorderUrl : null)"
+                 data-vkeeper-pinned-group="false"
+                 data-vkeeper-archived-view="@(Model.IsArchivedView ? "true" : "false")">
                 @foreach (var note in otherNotes)
                 {
-                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl)" />
+                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl, canReorderOthers)" />
                 }
             </div>
         }

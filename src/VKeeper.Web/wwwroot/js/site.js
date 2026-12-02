@@ -205,5 +205,293 @@ window.addEventListener("pageshow", function () {
         }
       });
     });
+
+    // Drag & drop + keyboard reordering for note grids
+    initNoteReordering();
   });
+
+  function initNoteReordering() {
+    const grids = document.querySelectorAll('[data-vkeeper-sortable="true"]');
+    if (grids.length === 0) {
+      return;
+    }
+
+    const tokenInput = document.querySelector('#vkReorderAntiforgeryForm input[name="__RequestVerificationToken"]');
+    const feedbackEl = document.querySelector("[data-vkeeper-reorder-feedback]");
+    let feedbackTimer = null;
+
+    function showFeedback(message, isError) {
+      if (!feedbackEl) {
+        return;
+      }
+
+      feedbackEl.textContent = message;
+      feedbackEl.classList.toggle("text-danger", Boolean(isError));
+      feedbackEl.classList.toggle("text-success", !isError);
+
+      if (feedbackTimer) {
+        window.clearTimeout(feedbackTimer);
+      }
+
+      if (message) {
+        feedbackTimer = window.setTimeout(function () {
+          feedbackEl.textContent = "";
+          feedbackEl.classList.remove("text-danger", "text-success");
+        }, 2500);
+      }
+    }
+
+    function getOrderedIds(grid) {
+      return Array.from(grid.children)
+        .filter(function (el) {
+          return el instanceof HTMLElement && el.dataset.vkeeperNoteId;
+        })
+        .map(function (el) {
+          return el.dataset.vkeeperNoteId;
+        });
+    }
+
+    function restoreOrder(grid, snapshot, focusNoteId) {
+      snapshot.forEach(function (el) {
+        grid.appendChild(el);
+      });
+
+      if (focusNoteId) {
+        const handle = grid.querySelector('[data-vkeeper-note-id="' + focusNoteId + '"] [data-vkeeper-drag-handle]');
+        if (handle instanceof HTMLElement) {
+          handle.focus();
+        }
+      }
+    }
+
+    function idsEqual(a, b) {
+      return a.length === b.length && a.every(function (id, idx) { return id === b[idx]; });
+    }
+
+    grids.forEach(function (grid) {
+      let draggedItem = null;
+      let wasDropped = false;
+      let lastCommittedSnapshot = Array.from(grid.children);
+      let lastCommittedIds = getOrderedIds(grid);
+      let inFlight = false;
+      let pendingSave = false;
+      let keyboardDebounceTimer = null;
+      let lastFocusedNoteId = null;
+
+      async function flushSave() {
+        if (inFlight) {
+          pendingSave = true;
+          return;
+        }
+
+        const currentIds = getOrderedIds(grid);
+        if (idsEqual(currentIds, lastCommittedIds)) {
+          pendingSave = false;
+          return;
+        }
+
+        const reorderUrl = grid.dataset.vkeeperReorderUrl;
+        const csrfToken = tokenInput instanceof HTMLInputElement ? tokenInput.value : "";
+        if (!reorderUrl || !csrfToken) {
+          restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
+          showFeedback("Não foi possível validar a segurança da ordenação.", true);
+          return;
+        }
+
+        inFlight = true;
+        pendingSave = false;
+        const sentSnapshot = Array.from(grid.children);
+        const sentIds = currentIds.slice();
+
+        try {
+          const response = await window.fetch(reorderUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+              "X-Requested-With": "XMLHttpRequest",
+              "RequestVerificationToken": csrfToken
+            },
+            body: JSON.stringify({
+              orderedNoteIds: sentIds,
+              isPinnedGroup: grid.dataset.vkeeperPinnedGroup === "true",
+              isArchivedView: grid.dataset.vkeeperArchivedView === "true"
+            })
+          });
+
+          const contentType = response.headers.get("content-type") || "";
+          const isAuthExpired = response.status === 401 || response.redirected;
+          const isValidJsonSuccess = response.ok && !response.redirected && contentType.toLowerCase().includes("application/json");
+
+          if (!isValidJsonSuccess) {
+            if (!pendingSave) {
+              restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
+            }
+            showFeedback(
+              isAuthExpired
+                ? "Sessão expirada. Faça login novamente."
+                : "Não foi possível salvar a nova ordem.",
+              true);
+          } else {
+            lastCommittedSnapshot = sentSnapshot;
+            lastCommittedIds = sentIds;
+            showFeedback("Ordem salva.", false);
+          }
+        } catch {
+          if (!pendingSave) {
+            restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
+          }
+          showFeedback("Erro de conexão ao salvar a ordem.", true);
+        } finally {
+          inFlight = false;
+          if (pendingSave) {
+            flushSave();
+          }
+        }
+      }
+
+      grid.addEventListener("dragstart", function (event) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) {
+          return;
+        }
+
+        if (target.closest(".note-card-actions, input, textarea, select, button:not([data-vkeeper-drag-handle])")) {
+          event.preventDefault();
+          return;
+        }
+
+        const item = target.closest("[data-vkeeper-note-id]");
+        if (!(item instanceof HTMLElement) || item.parentElement !== grid) {
+          return;
+        }
+
+        draggedItem = item;
+        wasDropped = false;
+        lastFocusedNoteId = null;
+
+        item.classList.add("vk-dragging");
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", item.dataset.vkeeperNoteId || "");
+        }
+      });
+
+      grid.addEventListener("dragover", function (event) {
+        if (!draggedItem || draggedItem.parentElement !== grid) {
+          return;
+        }
+
+        event.preventDefault();
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = "move";
+        }
+
+        const target = event.target instanceof Element
+          ? event.target.closest("[data-vkeeper-note-id]")
+          : null;
+
+        if (!(target instanceof HTMLElement) || target === draggedItem || target.parentElement !== grid) {
+          return;
+        }
+
+        grid.querySelectorAll(".vk-drag-over").forEach(function (el) {
+          if (el !== target) {
+            el.classList.remove("vk-drag-over");
+          }
+        });
+        target.classList.add("vk-drag-over");
+
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const midX = rect.left + rect.width / 2;
+        const insertBefore = event.clientY < midY - rect.height * 0.25 ||
+          (Math.abs(event.clientY - midY) <= rect.height * 0.25 && event.clientX < midX);
+
+        if (insertBefore) {
+          grid.insertBefore(draggedItem, target);
+        } else {
+          grid.insertBefore(draggedItem, target.nextElementSibling);
+        }
+      });
+
+      grid.addEventListener("drop", function (event) {
+        if (!draggedItem || draggedItem.parentElement !== grid) {
+          return;
+        }
+
+        event.preventDefault();
+        wasDropped = true;
+      });
+
+      grid.addEventListener("dragend", function () {
+        if (!draggedItem) {
+          return;
+        }
+
+        draggedItem.classList.remove("vk-dragging");
+        grid.querySelectorAll(".vk-drag-over").forEach(function (el) {
+          el.classList.remove("vk-drag-over");
+        });
+
+        const droppedInGrid = wasDropped;
+        draggedItem = null;
+        wasDropped = false;
+
+        if (!droppedInGrid) {
+          restoreOrder(grid, lastCommittedSnapshot, null);
+          return;
+        }
+
+        flushSave();
+      });
+
+      grid.addEventListener("keydown", function (event) {
+        const handle = event.target instanceof Element
+          ? event.target.closest("[data-vkeeper-drag-handle]")
+          : null;
+        if (!handle) {
+          return;
+        }
+
+        const item = handle.closest("[data-vkeeper-note-id]");
+        if (!(item instanceof HTMLElement) || item.parentElement !== grid) {
+          return;
+        }
+
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowUp" && event.key !== "ArrowRight" && event.key !== "ArrowDown") {
+          return;
+        }
+
+        event.preventDefault();
+        lastFocusedNoteId = item.dataset.vkeeperNoteId || null;
+
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          const prev = item.previousElementSibling;
+          if (prev) {
+            grid.insertBefore(item, prev);
+          }
+        } else {
+          const next = item.nextElementSibling;
+          if (next) {
+            grid.insertBefore(item, next.nextElementSibling);
+          }
+        }
+
+        if (handle instanceof HTMLElement) {
+          handle.focus();
+        }
+
+        if (keyboardDebounceTimer) {
+          window.clearTimeout(keyboardDebounceTimer);
+        }
+
+        keyboardDebounceTimer = window.setTimeout(function () {
+          keyboardDebounceTimer = null;
+          flushSave();
+        }, 180);
+      });
+    });
+  }
 })();

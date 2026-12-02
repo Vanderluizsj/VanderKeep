@@ -310,6 +310,22 @@ public sealed class NoteTests
         Assert.Throws<DomainException>(() => note.UpdateAppearance(NoteColor.Coral, NoteBackgroundPattern.Lines, updatedAt.AddMinutes(3)));
     }
 
+    [Fact]
+    public void UpdateSortOrder_ShouldValidateNonNegativePreserveUpdatedAtAndRejectTrash()
+    {
+        var note = CreateSampleNote();
+        Assert.Equal(0, note.SortOrder);
+
+        note.UpdateSortOrder(3);
+        Assert.Equal(3, note.SortOrder);
+        Assert.Equal(CreatedAt, note.UpdatedAtUtc);
+
+        Assert.Throws<DomainException>(() => note.UpdateSortOrder(-1));
+
+        note.MoveToTrash(CreatedAt.AddMinutes(1));
+        Assert.Throws<DomainException>(() => note.UpdateSortOrder(2));
+    }
+
     private static Note CreateSampleNote() =>
         new(Guid.CreateVersion7(), "Nota inicial", "Descrição inicial", NotePriority.Medium, CreatedAt);
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using VKeeper.Aplicacao.Categorias.ListarCategorias;
 using VKeeper.Aplicacao.Comum;
 using VKeeper.Aplicacao.Notas.ListarNotas;
@@ -13,7 +14,7 @@ public sealed class NoteFilterViewModel
 
     public NotePriority? Priority { get; set; }
 
-    public NoteSortBy SortBy { get; set; } = NoteSortBy.UpdatedAtDesc;
+    public NoteSortBy SortBy { get; set; } = NoteSortBy.ManualOrder;
 
     public int Page { get; set; } = 1;
 
@@ -21,7 +22,7 @@ public sealed class NoteFilterViewModel
         !string.IsNullOrWhiteSpace(SearchTerm) ||
         CategoryId.HasValue ||
         Priority.HasValue ||
-        SortBy != NoteSortBy.UpdatedAtDesc;
+        SortBy != NoteSortBy.ManualOrder;
 }
 
 public sealed class NoteListViewModel
@@ -35,4 +36,14 @@ public sealed class NoteListViewModel
 
     public IReadOnlyList<CategoryListItemDto> AvailableCategories { get; init; } =
         Array.Empty<CategoryListItemDto>();
+}
+
+public sealed class ReorderNotesViewModel
+{
+    [Required]
+    public List<Guid> OrderedNoteIds { get; set; } = [];
+
+    public bool IsPinnedGroup { get; set; }
+
+    public bool IsArchivedView { get; set; }
 }

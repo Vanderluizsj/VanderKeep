@@ -7,6 +7,7 @@ using VKeeper.Aplicacao.Notas;
 using VKeeper.Aplicacao.Notas.AtualizarNota;
 using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
+using VKeeper.Aplicacao.Notas.ReordenarNotas;
 using VKeeper.Dominio.Enums;
 using VKeeper.Web.ViewModels.Notes;
 
@@ -36,7 +37,7 @@ public sealed class NotesController : Controller
         string? searchTerm,
         Guid? categoryId,
         NotePriority? priority,
-        NoteSortBy sortBy = NoteSortBy.UpdatedAtDesc,
+        NoteSortBy sortBy = NoteSortBy.ManualOrder,
         int page = 1,
         CancellationToken cancellationToken = default)
     {
@@ -55,7 +56,7 @@ public sealed class NotesController : Controller
         string? searchTerm,
         Guid? categoryId,
         NotePriority? priority,
-        NoteSortBy sortBy = NoteSortBy.UpdatedAtDesc,
+        NoteSortBy sortBy = NoteSortBy.ManualOrder,
         int page = 1,
         CancellationToken cancellationToken = default)
     {
@@ -249,6 +250,34 @@ public sealed class NotesController : Controller
 
         TempData["SuccessMessage"] = "Aparência da nota atualizada.";
         return RedirectToLocalOrNotes(returnUrl);
+    }
+
+    [HttpPost]
+    [RequestSizeLimit(16_384)]
+    public async Task<IActionResult> Reorder(
+        [FromBody] ReorderNotesViewModel? model,
+        CancellationToken cancellationToken = default)
+    {
+        if (model is null || !ModelState.IsValid)
+        {
+            return BadRequest(new { error = "Dados de reordenação inválidos." });
+        }
+
+        var result = await _noteService.ReorderAsync(
+            new ReorderNotesRequest(model.OrderedNoteIds, model.IsPinnedGroup, model.IsArchivedView),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.ErrorType switch
+            {
+                ErrorType.NotFound => NotFound(new { error = result.Error }),
+                ErrorType.Forbidden => Forbid(),
+                _ => BadRequest(new { error = result.Error })
+            };
+        }
+
+        return Ok(new { message = "Ordem das notas salva." });
     }
 
     [HttpPost]

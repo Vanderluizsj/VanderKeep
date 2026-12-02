@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -666,6 +667,217 @@ public sealed class NotesAndTrashIntegrationTests
 
         var trashedAppearanceResponse = await clientA.PostAsync($"/Notes/UpdateAppearance/{noteId}", updateAppearanceForm);
         Assert.Equal(HttpStatusCode.NotFound, trashedAppearanceResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReorderNotes_ShouldPersistCustomOrderEnforceCsrfAntiIdorAndGroupIntegrity()
+    {
+        using var clientA = CreateClientNoRedirect();
+        using var clientB = CreateClientNoRedirect();
+        var userAId = await RegisterAndSignInAsync(clientA);
+        await RegisterAndSignInAsync(clientB);
+
+        Guid noteAId;
+        Guid noteBId;
+        Guid noteCId;
+        Guid pinnedNoteId;
+        Guid trashedNoteId;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var t0 = DateTime.UtcNow.AddMinutes(-30);
+            var nA = new Note(userAId, "Ordem Alfa", null, NotePriority.Medium, t0);
+            var nB = new Note(userAId, "Ordem Beta", null, NotePriority.Medium, t0.AddMinutes(1));
+            var nC = new Note(userAId, "Ordem Gama", null, NotePriority.Medium, t0.AddMinutes(2));
+            var nPinned = new Note(userAId, "Ordem Fixada", null, NotePriority.High, t0.AddMinutes(3));
+            nPinned.Pin(t0.AddMinutes(3));
+            var nTrash = new Note(userAId, "Ordem Lixeira", null, NotePriority.Low, t0.AddMinutes(4));
+            nTrash.MoveToTrash(t0.AddMinutes(4));
+
+            db.Notes.AddRange(nA, nB, nC, nPinned, nTrash);
+            await db.SaveChangesAsync();
+
+            noteAId = nA.Id;
+            noteBId = nB.Id;
+            noteCId = nC.Id;
+            pinnedNoteId = nPinned.Id;
+            trashedNoteId = nTrash.Id;
+        }
+
+        // Initial page must expose sortable grid and CSRF token for reordering.
+        var initialHtml = await clientA.GetStringAsync("/Notes");
+        Assert.Contains("data-vkeeper-sortable=\"true\"", initialHtml);
+        Assert.Contains("vkReorderAntiforgeryForm", initialHtml);
+        Assert.True(initialHtml.IndexOf("Ordem Gama", StringComparison.Ordinal) < initialHtml.IndexOf("Ordem Alfa", StringComparison.Ordinal));
+
+        var csrfTokenA = AntiForgeryHelper.ExtractRequestVerificationToken(initialHtml);
+
+        // 1. Missing CSRF header must return 400 BadRequest.
+        using (var noCsrfRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteAId, noteCId, noteBId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            var noCsrfResponse = await clientA.SendAsync(noCsrfRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, noCsrfResponse.StatusCode);
+        }
+
+        // 2. Valid reorder persists custom order across reloads.
+        using (var reorderRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteAId, noteCId, noteBId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            reorderRequest.Headers.Add("RequestVerificationToken", csrfTokenA);
+            var reorderResponse = await clientA.SendAsync(reorderRequest);
+            Assert.Equal(HttpStatusCode.OK, reorderResponse.StatusCode);
+        }
+
+        var reorderedHtml = await clientA.GetStringAsync("/Notes");
+        var posA = reorderedHtml.IndexOf("Ordem Alfa", StringComparison.Ordinal);
+        var posC = reorderedHtml.IndexOf("Ordem Gama", StringComparison.Ordinal);
+        var posB = reorderedHtml.IndexOf("Ordem Beta", StringComparison.Ordinal);
+        Assert.True(posA >= 0 && posC > posA && posB > posC);
+
+        // 3. Mixing pinned and unpinned notes must return 400 BadRequest.
+        using (var mixedRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteAId, pinnedNoteId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            mixedRequest.Headers.Add("RequestVerificationToken", csrfTokenA);
+            var mixedResponse = await clientA.SendAsync(mixedRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, mixedResponse.StatusCode);
+        }
+
+        // 4. Reordering a trashed note must return 404 NotFound.
+        using (var trashRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteAId, trashedNoteId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            trashRequest.Headers.Add("RequestVerificationToken", csrfTokenA);
+            var trashResponse = await clientA.SendAsync(trashRequest);
+            Assert.Equal(HttpStatusCode.NotFound, trashResponse.StatusCode);
+        }
+
+        // 5. Anti-IDOR: User B cannot reorder User A's notes.
+        var csrfTokenB = await GetNotesAntiForgeryTokenAsync(clientB);
+        using (var idorRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteBId, noteAId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            idorRequest.Headers.Add("RequestVerificationToken", csrfTokenB);
+            var idorResponse = await clientB.SendAsync(idorRequest);
+            Assert.Equal(HttpStatusCode.NotFound, idorResponse.StatusCode);
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            Assert.Equal(1, (await db.Notes.SingleAsync(n => n.Id == noteAId)).SortOrder);
+            Assert.Equal(2, (await db.Notes.SingleAsync(n => n.Id == noteCId)).SortOrder);
+            Assert.Equal(3, (await db.Notes.SingleAsync(n => n.Id == noteBId)).SortOrder);
+        }
+
+        // 6. Anonymous JSON request to Reorder must return 401 Unauthorized (never 200 HTML redirect).
+        using (var anonClient = CreateClientNoRedirect())
+        using (var anonRequest = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { noteAId }, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            anonRequest.Headers.Add("Accept", "application/json");
+            anonRequest.Headers.Add("X-Requested-With", "XMLHttpRequest");
+            var anonResponse = await anonClient.SendAsync(anonRequest);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonResponse.StatusCode);
+        }
+
+        // 7. Invalid payloads (empty, Guid.Empty, duplicate) must return 400 BadRequest.
+        foreach (var invalidIds in new[] { Array.Empty<Guid>(), new[] { Guid.Empty }, new[] { noteAId, noteAId } })
+        {
+            using var invalidReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+            {
+                Content = JsonContent.Create(new { orderedNoteIds = invalidIds, isPinnedGroup = false, isArchivedView = false })
+            };
+            invalidReq.Headers.Add("RequestVerificationToken", csrfTokenA);
+            var invalidResp = await clientA.SendAsync(invalidReq);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task ReorderNotes_WithPaginatedNotesAndArchivedView_ShouldKeepPageTwoIntactAndPersistArchivedOrder()
+    {
+        using var client = CreateClientNoRedirect();
+        var userId = await RegisterAndSignInAsync(client);
+
+        var activeIds = new List<Guid>();
+        Guid archived1Id;
+        Guid archived2Id;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var t0 = DateTime.UtcNow.AddHours(-2);
+
+            for (var i = 1; i <= 13; i++)
+            {
+                var note = new Note(userId, $"PagReorder {i:D2}", null, NotePriority.Medium, t0.AddMinutes(i));
+                db.Notes.Add(note);
+                activeIds.Add(note.Id);
+            }
+
+            var arq1 = new Note(userId, "Arquivada Ordem 1", null, NotePriority.Low, t0.AddMinutes(20));
+            arq1.Archive(t0.AddMinutes(20));
+            var arq2 = new Note(userId, "Arquivada Ordem 2", null, NotePriority.Low, t0.AddMinutes(21));
+            arq2.Archive(t0.AddMinutes(21));
+            db.Notes.AddRange(arq1, arq2);
+            await db.SaveChangesAsync();
+
+            archived1Id = arq1.Id;
+            archived2Id = arq2.Id;
+        }
+
+        var token = await GetNotesAntiForgeryTokenAsync(client);
+
+        // Page 1 shows PagReorder 13..02; reorder swapping 12 ahead of 13.
+        var page1NewOrder = new List<Guid> { activeIds[11], activeIds[12] };
+        page1NewOrder.AddRange(activeIds.Skip(1).Take(10).Reverse());
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = page1NewOrder, isPinnedGroup = false, isArchivedView = false })
+        })
+        {
+            req.Headers.Add("RequestVerificationToken", token);
+            var resp = await client.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        }
+
+        // Regression check for A1: PagReorder 01 must remain on Page 2 (never jump to Page 1).
+        var page1Html = await client.GetStringAsync("/Notes?page=1");
+        Assert.DoesNotContain("PagReorder 01", page1Html);
+        Assert.True(page1Html.IndexOf("PagReorder 12", StringComparison.Ordinal) < page1Html.IndexOf("PagReorder 13", StringComparison.Ordinal));
+
+        var page2Html = await client.GetStringAsync("/Notes?page=2");
+        Assert.Contains("PagReorder 01", page2Html);
+
+        // Archived notes reorder must persist in /Notes/Archived.
+        using (var arqReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/Reorder")
+        {
+            Content = JsonContent.Create(new { orderedNoteIds = new[] { archived1Id, archived2Id }, isPinnedGroup = false, isArchivedView = true })
+        })
+        {
+            arqReq.Headers.Add("RequestVerificationToken", token);
+            var arqResp = await client.SendAsync(arqReq);
+            Assert.Equal(HttpStatusCode.OK, arqResp.StatusCode);
+        }
+
+        var archivedHtml = await client.GetStringAsync("/Notes/Archived");
+        Assert.True(archivedHtml.IndexOf("Arquivada Ordem 1", StringComparison.Ordinal) < archivedHtml.IndexOf("Arquivada Ordem 2", StringComparison.Ordinal));
     }
 
     private HttpClient CreateClientNoRedirect()

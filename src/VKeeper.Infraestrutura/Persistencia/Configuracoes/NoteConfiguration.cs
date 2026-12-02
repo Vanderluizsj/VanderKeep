@@ -38,6 +38,10 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
             .HasConversion<int>()
             .HasDefaultValue(NoteBackgroundPattern.None);
 
+        builder.Property(n => n.SortOrder)
+            .IsRequired()
+            .HasDefaultValue(0);
+
         builder.Property(n => n.IsPinned).IsRequired();
         builder.Property(n => n.IsArchived).IsRequired();
         builder.Property(n => n.IsDeleted).IsRequired();

@@ -7,7 +7,7 @@
 ## Status geral
 
 - **Status do MVP:** **Todas as fases do MVP (Fases 0 a 6) concluídas e aprovadas em auditoria técnica independente!**
-- **Build e Testes (Release):** **0 avisos, 0 erros** — **165/165 testes aprovados** (`74` unitários + `91` de integração contra SQL Server real `VKeeperDb_Test`).
+- **Build e Testes (Release):** **0 avisos, 0 erros** — **170/170 testes aprovados** (`77` unitários + `93` de integração contra SQL Server real `VKeeperDb_Test`).
 - **Repositório remoto:** `origin` configurado em `https://github.com/Vanderluizsj/VanderKeep.git` com pipeline unificado CI/CD em `.github/workflows/main_vkeeper.yml` (Azure App Service `vkeeper` + Azure SQL via OIDC e EF Core Migration Bundle — `ADR-15` aprovada).
 
 ---
@@ -59,6 +59,10 @@
 - **Domínio e Persistência (`ADR-21`):** enums `NoteColor` (10 cores suaves) e `NoteBackgroundPattern` (6 padrões sutis em CSS/SVG compatíveis com CSP), métodos `UpdateAppearance` em `Note`, mapeamento Fluent API com valores padrão seguros e migration `20261202170824_AddNoteAppearance` aplicada em `VKeeperDb`.
 - **Aplicação e Web:** propagação em `CreateNote`/`UpdateNote`/DTOs + `UpdateAppearanceAsync` com proteção CSRF e anti-IDOR; novo layout mantendo a identidade visual do VKeeper (topbar `bg-dark` com pesquisa global, sidebar colapsável/offcanvas via `SidebarViewComponent` com categorias e contadores, criação rápida inline `"Criar uma nota rápida..."`, grid responsivo até 4 colunas com seções `FIXADAS` e `OUTRAS`, preview ao vivo em `Create`/`Edit` e paleta rápida nos cards e detalhes).
 
+### Melhoria de UX #3 (Entrega 2 pós-MVP) — Arrastar e soltar / Reordenação manual (Concluída em 2026-12-02)
+- **Domínio e Persistência (`ADR-22`):** `NoteSortBy.ManualOrder`, propriedade `SortOrder` (default `0`) e `UpdateSortOrder(int)` em `Note` (preservando `UpdatedAtUtc`), `INoteRepository.GetByIdsAsync`, ordenação `SortOrder ASC, UpdatedAtUtc DESC` e migration aditiva `20261202173722_AddNoteSortOrder` aplicada em `VKeeperDb`.
+- **Aplicação e Web:** caso de uso `ReorderNotes` (`ReorderNotesRequest`, `ReorderNotesValidator`, `NoteService.ReorderAsync`), `POST /Notes/Reorder` com proteção anti-CSRF via header `RequestVerificationToken` (`Program.cs`) e validação estrita de propriedade/grupo (`Fixadas` vs `Outras`, ativas vs arquivadas), e Drag & Drop HTML5 nativo + reordenação por teclado na alça `⋮⋮` com reversão automática em caso de erro (`site.js`).
+
 ---
 
 ## Testes executados
@@ -82,6 +86,7 @@
 - **Pipeline CI/CD Azure (2026-11-27):** Rodada 1 Aprovado com ressalvas (trava `refs/heads/main`, `working-directory: ./efbundle`, alinhamento documental) -> Rodada 2 **Aprovado**.
 - **Melhoria de UX #1 — Esqueci minha senha (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: `PublicBaseUrl`/`AllowedHosts`; 3 Médios: rate limiting, validação de secrets SMTP no workflow e cobertura de testes; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`149/149` testes em Release). Evolução incremental (Opção A + `EmailMasker` + Azure diagnostics) **Aprovada** em auditoria independente (`162/162` testes em Release).
 - **Melhoria de UX #2 — Entrega 1 Layout otimizado + Cores e Fundos (2026-12-02):** Rodada 1 Aprovado com ressalvas (5 Médios: `ModelState` em `UpdateAppearance`, invocação única da `SidebarViewComponent`, stacking context/consolidação de forms da paleta, acessibilidade WCAG e guarda de `SelectedCategoryIds`; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`165/165` testes em Release).
+- **Melhoria de UX #3 — Entrega 2 Arrastar e soltar / Drag & Drop (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: salto/colisão de `SortOrder = 0` em paginação/filtros; 4 Médios: `401`/redirect no `fetch`, serialização de requisições, cancelamento com `Escape` e cobertura de testes; 2 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`170/170` testes em Release).
 
 ---
 

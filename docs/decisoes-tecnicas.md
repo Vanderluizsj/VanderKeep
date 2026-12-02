@@ -82,6 +82,7 @@ VKeeper/
 │   │   │   ├── AtualizarNota/          # UpdateNoteRequest.cs, UpdateNoteValidator.cs
 │   │   │   ├── ListarNotas/            # ListNotesQuery.cs, NoteListItemDto.cs
 │   │   │   ├── ObterNota/              # NoteDetailsDto.cs
+│   │   │   ├── ReordenarNotas/         # ReorderNotesRequest.cs, ReorderNotesValidator.cs
 │   │   │   └── Lixeira/                # ListTrashQuery.cs, TrashNoteItemDto.cs
 │   │   └── Categorias/
 │   │       ├── ICategoryService.cs
@@ -167,6 +168,7 @@ flowchart TD
   - `NotePriority Priority`
   - `NoteColor Color` *(padrão `Default` — paleta curada de 10 cores suaves)*
   - `NoteBackgroundPattern BackgroundPattern` *(padrão `None` — 6 padrões sutis CSS/SVG)*
+  - `int SortOrder` *(padrão `0` — ordem personalizada para Drag & Drop; `0` desempata por `UpdatedAtUtc DESC`)*
   - `bool IsPinned`
   - `bool IsArchived`
   - `bool IsDeleted` *(exclusão lógica — Lixeira)*
@@ -176,6 +178,7 @@ flowchart TD
   - Coleção de associações com categorias (`NoteCategories` — encapsulada como somente leitura) com métodos explícitos de domínio:
     - `UpdateDetails(title, description, priority, utcNow)` *(rejeita se `IsDeleted`)*
     - `UpdateAppearance(color, backgroundPattern, utcNow)` *(rejeita se `IsDeleted` ou enum inválido; no-op preserva `UpdatedAtUtc`)*
+    - `UpdateSortOrder(sortOrder)` *(rejeita negativo ou `IsDeleted`; preserva `UpdatedAtUtc`)*
     - `UpdateCategories(categoryIds, utcNow)` *(rejeita se `IsDeleted`; impede duplicatas)*
     - `Pin(utcNow)` *(rejeita se `IsArchived` ou `IsDeleted`)*
     - `Unpin(utcNow)` *(rejeita se `IsDeleted`)*
@@ -216,6 +219,7 @@ erDiagram
         int Priority
         int Color
         int BackgroundPattern
+        int SortOrder
         bit IsPinned
         bit IsArchived
         bit IsDeleted
@@ -380,6 +384,7 @@ erDiagram
 | **ADR-19** | Connection string local de desenvolvimento em `appsettings.Development.json` (ignorado no `.gitignore` com `appsettings.Development.Example.json` versionado) e segredos de produção via GitHub Actions Secrets | `Aprovada` |
 | **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` via `defaultHostName` contra Host Header Injection, rate limiting por IP, anti-enumeração, pré-preenchimento do e-mail via `sessionStorage` + mascaramento `EmailMasker` na confirmação, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso), envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito a `Development` e diagnóstico de logs Azure (`AddAzureWebAppDiagnostics`) | `Aprovada` |
 | **ADR-21** | Evolução visual e de aparência das notas (Entrega 1 pós-MVP): layout otimizado inspirado no Google Keep preservando a identidade VKeeper (topbar escura `bg-dark` com busca global, sidebar lateral colapsável via `SidebarViewComponent` com atalhos diretos de categorias, criação rápida inline e grid até 4 colunas com separação `Fixadas`/`Outras`) + propriedades `NoteColor` e `NoteBackgroundPattern` (cores suaves + padrões CSS/SVG compatíveis com CSP, migration `AddNoteAppearance`) | `Aprovada` |
+| **ADR-22** | Arrastar e soltar / Reordenação manual de notas (Entrega 2 pós-MVP): coluna `SortOrder` (default `0`, migration `AddNoteSortOrder`), `NoteSortBy.ManualOrder` como ordenação padrão (desempate por `UpdatedAtUtc DESC` para notas não reordenadas), endpoint interno `POST /Notes/Reorder` protegido por CSRF via header `RequestVerificationToken` e validação de propriedade/grupo (sem API separada), e Drag & Drop HTML5 nativo + suporte a teclado em `site.js` com reversão automática em falha | `Aprovada` |
 
 ---
 

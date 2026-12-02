@@ -5,6 +5,7 @@ using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
 using VKeeper.Aplicacao.Notas.ObterNota;
+using VKeeper.Aplicacao.Notas.ReordenarNotas;
 using VKeeper.Dominio.Entidades;
 using VKeeper.Dominio.Enums;
 using VKeeper.Dominio.Interfaces;
@@ -25,6 +26,7 @@ public sealed class NoteService : INoteService
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IValidator<CreateNoteRequest> _createValidator;
     private readonly IValidator<UpdateNoteRequest> _updateValidator;
+    private readonly IValidator<ReorderNotesRequest> _reorderValidator;
 
     public NoteService(
         INoteRepository noteRepository,
@@ -33,7 +35,8 @@ public sealed class NoteService : INoteService
         ICurrentUserService currentUserService,
         IDateTimeProvider dateTimeProvider,
         IValidator<CreateNoteRequest> createValidator,
-        IValidator<UpdateNoteRequest> updateValidator)
+        IValidator<UpdateNoteRequest> updateValidator,
+        IValidator<ReorderNotesRequest> reorderValidator)
     {
         _noteRepository = noteRepository;
         _categoryRepository = categoryRepository;
@@ -42,6 +45,7 @@ public sealed class NoteService : INoteService
         _dateTimeProvider = dateTimeProvider;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
+        _reorderValidator = reorderValidator;
     }
 
     public async Task<Result<PagedResult<NoteListItemDto>>> ListAsync(
@@ -323,6 +327,94 @@ public sealed class NoteService : INoteService
 
         note.UpdateAppearance(color, backgroundPattern, _dateTimeProvider.UtcNow);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> ReorderAsync(ReorderNotesRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!TryGetUserId(out var userId))
+        {
+            return Result.Forbidden(UnauthenticatedMessage);
+        }
+
+        var validation = await _reorderValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return Result.ValidationFailure(validation.Errors.Select(e => e.ErrorMessage));
+        }
+
+        var groupNotes = await _noteRepository.ListGroupForReorderAsync(
+            userId,
+            request.IsArchivedView,
+            request.IsPinnedGroup,
+            cancellationToken);
+
+        var groupById = groupNotes.ToDictionary(n => n.Id);
+        if (request.OrderedNoteIds.Any(id => !groupById.ContainsKey(id)))
+        {
+            var ownedNotes = await _noteRepository.GetByIdsAsync(
+                request.OrderedNoteIds,
+                userId,
+                includeDeleted: false,
+                cancellationToken);
+
+            if (ownedNotes.Count != request.OrderedNoteIds.Count)
+            {
+                return Result.NotFound("Uma ou mais notas informadas não foram encontradas.");
+            }
+
+            foreach (var note in ownedNotes)
+            {
+                if (note.IsArchived != request.IsArchivedView)
+                {
+                    return Result.ValidationFailure(new[] { "Não é possível misturar notas ativas e arquivadas na mesma ordenação." });
+                }
+
+                if (!request.IsArchivedView && note.IsPinned != request.IsPinnedGroup)
+                {
+                    return Result.ValidationFailure(new[] { "Não é possível misturar notas fixadas e não fixadas na mesma ordenação." });
+                }
+            }
+
+            return Result.NotFound("Uma ou mais notas informadas não foram encontradas.");
+        }
+
+        // Preserve exact relative slots for the reordered subset across paginated/filtered views,
+        // then normalize SortOrder sequentially (1..N) across the entire group to prevent collisions.
+        var requestedSet = request.OrderedNoteIds.ToHashSet();
+        var targetSlots = new List<int>(request.OrderedNoteIds.Count);
+        for (var i = 0; i < groupNotes.Count; i++)
+        {
+            if (requestedSet.Contains(groupNotes[i].Id))
+            {
+                targetSlots.Add(i);
+            }
+        }
+
+        var finalSequence = groupNotes.ToArray();
+        for (var i = 0; i < targetSlots.Count; i++)
+        {
+            finalSequence[targetSlots[i]] = groupById[request.OrderedNoteIds[i]];
+        }
+
+        var hasChanges = false;
+        for (var i = 0; i < finalSequence.Length; i++)
+        {
+            var desiredOrder = i + 1;
+            if (finalSequence[i].SortOrder != desiredOrder)
+            {
+                finalSequence[i].UpdateSortOrder(desiredOrder);
+                hasChanges = true;
+            }
+        }
+
+        if (hasChanges)
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
         return Result.Success();
     }
 

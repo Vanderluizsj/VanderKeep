@@ -47,6 +47,49 @@ public sealed class NoteRepository : INoteRepository
         return query.FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Note>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        Guid userId,
+        bool includeDeleted = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return Array.Empty<Note>();
+        }
+
+        IQueryable<Note> query = _dbContext.Notes
+            .Where(n => n.UserId == userId && ids.Contains(n.Id));
+
+        if (!includeDeleted)
+        {
+            query = query.Where(n => !n.IsDeleted);
+        }
+
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Note>> ListGroupForReorderAsync(
+        Guid userId,
+        bool isArchived,
+        bool isPinned,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Note> query = _dbContext.Notes
+            .Where(n => n.UserId == userId && !n.IsDeleted && n.IsArchived == isArchived);
+
+        if (!isArchived)
+        {
+            query = query.Where(n => n.IsPinned == isPinned);
+        }
+
+        return await query
+            .OrderBy(n => n.SortOrder)
+            .ThenByDescending(n => n.UpdatedAtUtc)
+            .ThenByDescending(n => n.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<(IReadOnlyList<Note> Items, int TotalCount)> ListPagedAsync(
         NoteQueryFilter filter,
         CancellationToken cancellationToken = default)
@@ -147,6 +190,7 @@ public sealed class NoteRepository : INoteRepository
             var pinnedFirst = query.OrderByDescending(n => n.IsPinned);
             return filter.SortBy switch
             {
+                NoteSortBy.ManualOrder => pinnedFirst.ThenBy(n => n.SortOrder).ThenByDescending(n => n.UpdatedAtUtc).ThenByDescending(n => n.Id),
                 NoteSortBy.CreatedAtDesc => pinnedFirst.ThenByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id),
                 NoteSortBy.PriorityDesc => pinnedFirst.ThenByDescending(n => n.Priority).ThenByDescending(n => n.UpdatedAtUtc).ThenByDescending(n => n.Id),
                 NoteSortBy.TitleAsc => pinnedFirst.ThenBy(n => n.Title).ThenByDescending(n => n.Id),
@@ -156,6 +200,7 @@ public sealed class NoteRepository : INoteRepository
 
         return filter.SortBy switch
         {
+            NoteSortBy.ManualOrder => query.OrderBy(n => n.SortOrder).ThenByDescending(n => n.UpdatedAtUtc).ThenByDescending(n => n.Id),
             NoteSortBy.CreatedAtDesc => query.OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id),
             NoteSortBy.PriorityDesc => query.OrderByDescending(n => n.Priority).ThenByDescending(n => n.UpdatedAtUtc).ThenByDescending(n => n.Id),
             NoteSortBy.TitleAsc => query.OrderBy(n => n.Title).ThenByDescending(n => n.Id),

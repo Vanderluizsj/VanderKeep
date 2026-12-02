@@ -51,6 +51,8 @@ public sealed class Note : BaseEntity
 
     public NoteBackgroundPattern BackgroundPattern { get; private set; } = NoteBackgroundPattern.None;
 
+    public int SortOrder { get; private set; }
+
     public bool IsPinned { get; private set; }
 
     public bool IsArchived { get; private set; }
@@ -81,6 +83,18 @@ public sealed class Note : BaseEntity
         Color = color;
         BackgroundPattern = backgroundPattern;
         SetUpdatedAudit(utcNow);
+    }
+
+    public void UpdateSortOrder(int sortOrder)
+    {
+        EnsureNotDeleted("Cannot reorder a note that is in the trash.");
+
+        if (sortOrder < 0)
+        {
+            throw new DomainException("Note sort order cannot be negative.");
+        }
+
+        SortOrder = sortOrder;
     }
 
     public void UpdateCategories(IEnumerable<Guid> categoryIds, DateTime utcNow)

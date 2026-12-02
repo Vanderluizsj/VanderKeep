@@ -223,6 +223,11 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                     b.Property<int>("Priority")
                         .HasColumnType("int");
 
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(150)

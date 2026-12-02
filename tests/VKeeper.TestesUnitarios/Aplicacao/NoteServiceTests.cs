@@ -4,6 +4,7 @@ using VKeeper.Aplicacao.Notas.AtualizarNota;
 using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
+using VKeeper.Aplicacao.Notas.ReordenarNotas;
 using VKeeper.Dominio.Entidades;
 using VKeeper.Dominio.Enums;
 using VKeeper.Dominio.Interfaces;
@@ -284,6 +285,107 @@ public sealed class NoteServiceTests
         Assert.Equal(3, uow.SaveCalls);
     }
 
+    [Fact]
+    public async Task ReorderAsync_ShouldPersistOrderValidateGroupsAndEnforceOwnership()
+    {
+        var userA = Guid.CreateVersion7();
+        var userB = Guid.CreateVersion7();
+        var (service, noteRepo, _, uow) = CreateSut(userA);
+
+        var n1 = new Note(userA, "Nota 1", null, NotePriority.Medium, FixedUtcNow);
+        var n2 = new Note(userA, "Nota 2", null, NotePriority.Medium, FixedUtcNow.AddMinutes(1));
+        var pinned = new Note(userA, "Fixada", null, NotePriority.High, FixedUtcNow.AddMinutes(2));
+        pinned.Pin(FixedUtcNow.AddMinutes(2));
+        var otherUserNote = new Note(userB, "De B", null, NotePriority.Low, FixedUtcNow);
+
+        noteRepo.Notes.AddRange([n1, n2, pinned, otherUserNote]);
+
+        // Duplicate ids rejected.
+        var duplicateResult = await service.ReorderAsync(new ReorderNotesRequest([n1.Id, n1.Id], IsPinnedGroup: false));
+        Assert.Equal(ErrorType.Validation, duplicateResult.ErrorType);
+
+        // Mixing pinned and unpinned rejected.
+        var mixedGroupResult = await service.ReorderAsync(new ReorderNotesRequest([n1.Id, pinned.Id], IsPinnedGroup: false));
+        Assert.Equal(ErrorType.Validation, mixedGroupResult.ErrorType);
+
+        // Including another user's note returns NotFound.
+        var foreignResult = await service.ReorderAsync(new ReorderNotesRequest([n1.Id, otherUserNote.Id], IsPinnedGroup: false));
+        Assert.Equal(ErrorType.NotFound, foreignResult.ErrorType);
+
+        // Valid reorder persists ascending SortOrder without mutating UpdatedAtUtc.
+        var okResult = await service.ReorderAsync(new ReorderNotesRequest([n2.Id, n1.Id], IsPinnedGroup: false));
+        Assert.True(okResult.IsSuccess);
+        Assert.Equal(1, n2.SortOrder);
+        Assert.Equal(2, n1.SortOrder);
+        Assert.Equal(FixedUtcNow, n1.UpdatedAtUtc);
+        Assert.Equal(1, uow.SaveCalls);
+
+        // Additional validation boundaries: empty list, Guid.Empty, batch > 100, archived+pinned, unauthenticated, archived vs active mix.
+        Assert.Equal(ErrorType.Validation, (await service.ReorderAsync(new ReorderNotesRequest([], IsPinnedGroup: false))).ErrorType);
+        Assert.Equal(ErrorType.Validation, (await service.ReorderAsync(new ReorderNotesRequest([Guid.Empty], IsPinnedGroup: false))).ErrorType);
+        var tooMany = Enumerable.Range(0, ReorderNotesValidator.MaxBatchSize + 1).Select(_ => Guid.CreateVersion7()).ToArray();
+        Assert.Equal(ErrorType.Validation, (await service.ReorderAsync(new ReorderNotesRequest(tooMany, IsPinnedGroup: false))).ErrorType);
+        Assert.Equal(ErrorType.Validation, (await service.ReorderAsync(new ReorderNotesRequest([n1.Id], IsPinnedGroup: true, IsArchivedView: true))).ErrorType);
+
+        var (anonService, _, _, _) = CreateSut(null);
+        Assert.Equal(ErrorType.Forbidden, (await anonService.ReorderAsync(new ReorderNotesRequest([n1.Id], IsPinnedGroup: false))).ErrorType);
+
+        var archived1 = new Note(userA, "Arq 1", null, NotePriority.Low, FixedUtcNow.AddMinutes(5));
+        archived1.Archive(FixedUtcNow.AddMinutes(5));
+        var archived2 = new Note(userA, "Arq 2", null, NotePriority.Low, FixedUtcNow.AddMinutes(6));
+        archived2.Archive(FixedUtcNow.AddMinutes(6));
+        var pinned2 = new Note(userA, "Fixada 2", null, NotePriority.High, FixedUtcNow.AddMinutes(7));
+        pinned2.Pin(FixedUtcNow.AddMinutes(7));
+        noteRepo.Notes.AddRange([archived1, archived2, pinned2]);
+
+        Assert.Equal(ErrorType.Validation, (await service.ReorderAsync(new ReorderNotesRequest([n1.Id, archived1.Id], IsPinnedGroup: false))).ErrorType);
+        Assert.True((await service.ReorderAsync(new ReorderNotesRequest([pinned2.Id, pinned.Id], IsPinnedGroup: true))).IsSuccess);
+        Assert.Equal(1, pinned2.SortOrder);
+        Assert.Equal(2, pinned.SortOrder);
+
+        Assert.True((await service.ReorderAsync(new ReorderNotesRequest([archived1.Id, archived2.Id], IsPinnedGroup: false, IsArchivedView: true))).IsSuccess);
+        Assert.Equal(1, archived1.SortOrder);
+        Assert.Equal(2, archived2.SortOrder);
+    }
+
+    [Fact]
+    public async Task ReorderAsync_WithPaginatedGroupAndNewlyCreatedNote_ShouldPreserveGlobalOrderWithoutCollisions()
+    {
+        var userId = Guid.CreateVersion7();
+        var (service, noteRepo, _, _) = CreateSut(userId);
+
+        // 13 notes all starting with SortOrder = 0 (N13 newest .. N1 oldest on page 2).
+        var notes = Enumerable.Range(1, 13)
+            .Select(i => new Note(userId, $"Nota {i:D2}", null, NotePriority.Medium, FixedUtcNow.AddMinutes(i)))
+            .ToList();
+        noteRepo.Notes.AddRange(notes);
+
+        // Page 1 currently shows N13..N2; swap first two (N12 before N13).
+        var page1Reordered = new List<Guid> { notes[11].Id, notes[12].Id };
+        page1Reordered.AddRange(notes.Skip(1).Take(10).Reverse().Select(n => n.Id));
+
+        var result = await service.ReorderAsync(new ReorderNotesRequest(page1Reordered, IsPinnedGroup: false));
+        Assert.True(result.IsSuccess);
+
+        // Oldest note on page 2 (N1) must receive SortOrder = 13 and NEVER jump ahead of page 1!
+        Assert.Equal(1, notes[11].SortOrder);
+        Assert.Equal(2, notes[12].SortOrder);
+        Assert.Equal(13, notes[0].SortOrder);
+        Assert.Equal(13, notes.Select(n => n.SortOrder).Distinct().Count());
+
+        // Creating a new note (SortOrder = 0) and reordering page 1 again must absorb it cleanly as 1..14.
+        var newNote = new Note(userId, "Nota 14", null, NotePriority.High, FixedUtcNow.AddMinutes(20));
+        noteRepo.Notes.Add(newNote);
+
+        var secondReorder = new List<Guid> { notes[11].Id, newNote.Id };
+        var secondResult = await service.ReorderAsync(new ReorderNotesRequest(secondReorder, IsPinnedGroup: false));
+        Assert.True(secondResult.IsSuccess);
+        Assert.Equal(1, notes[11].SortOrder);
+        Assert.Equal(2, newNote.SortOrder);
+        Assert.Equal(14, notes[0].SortOrder);
+        Assert.Equal(14, noteRepo.Notes.Select(n => n.SortOrder).Distinct().Count());
+    }
+
     private static (NoteService Service, FakeNoteRepository NoteRepo, FakeCategoryRepository CategoryRepo, FakeUnitOfWork Uow)
         CreateSut(Guid? userId)
     {
@@ -298,7 +400,8 @@ public sealed class NoteServiceTests
             new FakeCurrentUserService(userId),
             new FakeDateTimeProvider(FixedUtcNow),
             new CreateNoteValidator(),
-            new UpdateNoteValidator());
+            new UpdateNoteValidator(),
+            new ReorderNotesValidator());
 
         return (service, noteRepo, categoryRepo, uow);
     }
@@ -341,6 +444,38 @@ public sealed class NoteServiceTests
                 n.UserId == userId &&
                 (includeDeleted || !n.IsDeleted));
             return Task.FromResult(note);
+        }
+
+        public Task<IReadOnlyList<Note>> GetByIdsAsync(
+            IReadOnlyCollection<Guid> ids,
+            Guid userId,
+            bool includeDeleted = false,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<Note> matched = Notes
+                .Where(n => n.UserId == userId && ids.Contains(n.Id) && (includeDeleted || !n.IsDeleted))
+                .ToArray();
+            return Task.FromResult(matched);
+        }
+
+        public Task<IReadOnlyList<Note>> ListGroupForReorderAsync(
+            Guid userId,
+            bool isArchived,
+            bool isPinned,
+            CancellationToken cancellationToken = default)
+        {
+            var query = Notes.Where(n => n.UserId == userId && !n.IsDeleted && n.IsArchived == isArchived);
+            if (!isArchived)
+            {
+                query = query.Where(n => n.IsPinned == isPinned);
+            }
+
+            IReadOnlyList<Note> ordered = query
+                .OrderBy(n => n.SortOrder)
+                .ThenByDescending(n => n.UpdatedAtUtc)
+                .ThenByDescending(n => n.Id)
+                .ToArray();
+            return Task.FromResult(ordered);
         }
 
         public Task<(IReadOnlyList<Note> Items, int TotalCount)> ListPagedAsync(
