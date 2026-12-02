@@ -9,7 +9,7 @@ Projeto de portfólio profissional com foco em separação de responsabilidades,
 ## Funcionalidades do MVP
 
 - **Contas e Autenticação (ASP.NET Core Identity):**
-  - Cadastro de conta, login, logout seguro (`POST` anti-CSRF) e alteração de senha com `RefreshSignInAsync`.
+  - Cadastro de conta, login, logout seguro (`POST` anti-CSRF), alteração de senha com `RefreshSignInAsync` e recuperação de senha (**"Esqueci minha senha"**) via e-mail SMTP (`MailKit`) com link de uso único válido por 1 hora.
   - Isolamento estrito de dados por usuário (`UserId`).
 - **Notas (ciclo de vida completo):**
   - CRUD completo com título obrigatório (máx. 150 caracteres), descrição opcional (máx. 5.000 caracteres) e prioridade (`Baixa`, `Média`, `Alta`).
@@ -111,7 +111,9 @@ O pipeline em `.github/workflows/main_vkeeper.yml` automatiza integração cont�
 
 1. **`build-and-test` (PRs, `push` na `main` e manual):** sobe um *service container* SQL Server 2022, executa build `Release`, os testes unitários e de integração e, fora de PRs, gera os artefatos publicados (`dotnet publish`) e o bundle de migrations (`dotnet ef migrations bundle`).
 2. **`migrate` (`main` / manual):** aplica as migrations pendentes de forma controlada no Azure SQL usando o bundle validado e o secret `SQLSERVER_CONNECTIONSTRING`.
-3. **`deploy` (`main` / manual):** autentica na Azure via **OIDC (Federated Credentials)**, configura a connection string `DefaultConnection` (`SQLAzure`) no App Service e publica a aplicação com `azure/webapps-deploy@v3`.
+3. **`deploy` (`main` / manual):** autentica na Azure via **OIDC (Federated Credentials)**, configura a connection string `DefaultConnection` (`SQLAzure`) e (quando informados nos secrets `EMAIL_*`) os parâmetros SMTP no App Service, publicando a aplicação com `azure/webapps-deploy@v3`.
+
+> **Envio de e-mail ("Esqueci minha senha"):** em `Development`, caso a seção `Email` em `appsettings.Development.json` não esteja preenchida, o sistema registra o link de redefinição no log do console para testes locais. Em produção, configure os secrets `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_USE_STARTTLS`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM_ADDRESS` e `EMAIL_FROM_NAME` no GitHub Actions (ou diretamente nas Configurações de Aplicativo do Azure App Service como `Email__*`).
 
 ---
 

@@ -41,6 +41,20 @@ public sealed class IdentityErrorTranslatorTests
     }
 
     [Fact]
+    public void Translate_WithInvalidTokenError_ShouldReturnFriendlyResetLinkMessage()
+    {
+        var errors = new[]
+        {
+            new IdentityError { Code = nameof(IdentityErrorDescriber.InvalidToken), Description = "Invalid token." }
+        };
+
+        var translated = IdentityErrorTranslator.Translate(errors);
+
+        Assert.Single(translated);
+        Assert.Equal("Este link de redefinição é inválido ou expirou. Solicite um novo link.", translated[0]);
+    }
+
+    [Fact]
     public void Translate_WithUnknownErrorCode_ShouldReturnGenericFriendlyMessage()
     {
         var errors = new[]

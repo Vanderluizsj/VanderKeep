@@ -58,6 +58,7 @@ O MVP (*Minimum Viable Product*) contempla os seguintes blocos funcionais:
 - **RF02 — Login:** o sistema deve autenticar usuários cadastrados via e-mail e senha, oferecendo opção de manter sessão ativa (*Lembrar-me*).
 - **RF03 — Logout:** o sistema deve permitir encerrar a sessão autenticada de forma segura (via requisição `POST` protegida contra CSRF).
 - **RF04 — Alteração de senha:** o usuário autenticado deve poder alterar sua senha informando a senha atual e a nova senha com confirmação.
+- **RF04.1 — Recuperação de senha ("Esqueci minha senha" — Evolução pós-MVP):** o visitante deve poder informar seu e-mail na tela de recuperação de senha para receber um link de uso único (válido por 1 hora) por e-mail que permita definir uma nova senha, com resposta neutra (anti-enumeração) e desbloqueio automático de eventual *lockout* após a redefinição bem-sucedida.
 - **RF05 — Controle de acesso:** todas as funcionalidades de notas, categorias, lixeira e conta devem exigir usuário autenticado; acessos anônimos devem redirecionar para a tela de login preservando `ReturnUrl` seguro (somente URLs locais).
 
 ### 4.2. Notas
@@ -211,7 +212,7 @@ Itens intencionalmente postergados para evoluções futuras, após estabilizaç�
 - Limpeza automática programada de notas antigas na lixeira (ex.: após 30 dias via background job).
 - Suporte a formatação rica / Markdown na descrição da nota (com sanitização segura de HTML).
 - Cores ou ícones personalizáveis nas categorias.
-- Confirmação de e-mail e recuperação de senha via envio de e-mail (SMTP / provedor transacional).
+- Confirmação de e-mail no cadastro *(recuperação de senha via SMTP/MailKit já implementada como evolução pós-MVP em RF04.1 / ADR-20)*.
 - Endpoints REST/JSON complementares no próprio `VKeeper.Web` para ações instantâneas sem recarregamento ou integrações futuras.
 - Compartilhamento de notas entre usuários.
 - Exportação de notas (ex.: JSON, Markdown ou PDF).

@@ -31,6 +31,7 @@ public static class IdentityErrorTranslator
                 nameof(IdentityErrorDescriber.PasswordRequiresUpper) => "A senha deve conter pelo menos uma letra maiúscula.",
                 nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric) => "A senha deve conter pelo menos um caractere especial.",
                 nameof(IdentityErrorDescriber.PasswordMismatch) => "A senha atual informada está incorreta.",
+                nameof(IdentityErrorDescriber.InvalidToken) => "Este link de redefinição é inválido ou expirou. Solicite um novo link.",
                 _ => "Não foi possível concluir a operação. Verifique os dados informados."
             };
 

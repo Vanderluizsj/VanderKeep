@@ -4,6 +4,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VKeeper.Aplicacao.Comum;
 using VKeeper.Infraestrutura.Persistencia;
 
 namespace VKeeper.TestesIntegracao.Infraestrutura;
@@ -18,6 +20,8 @@ public sealed class VKeeperWebApplicationFactory : WebApplicationFactory<Program
     }
 
     public string TestConnectionString { get; } = ResolveTestConnectionString();
+
+    public FakeEmailService EmailService { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -37,6 +41,12 @@ public sealed class VKeeperWebApplicationFactory : WebApplicationFactory<Program
                     ["ConnectionStrings:DefaultConnection"] = TestConnectionString
                 });
             }
+        });
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IEmailService>();
+            services.AddSingleton<IEmailService>(EmailService);
         });
     }
 

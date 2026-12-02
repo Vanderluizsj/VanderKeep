@@ -74,7 +74,7 @@ VKeeper/
 │   │   ├── Excecoes/                   # DomainException.cs e exceções específicas
 │   │   └── Interfaces/                 # INoteRepository.cs, ICategoryRepository.cs, IUnitOfWork.cs
 │   ├── VKeeper.Aplicacao/
-│   │   ├── Comum/                      # Result.cs, PagedResult.cs, ICurrentUserService.cs, IDateTimeProvider.cs
+│   │   ├── Comum/                      # Result.cs, PagedResult.cs, ICurrentUserService.cs, IDateTimeProvider.cs, IEmailService.cs
 │   │   ├── Notas/
 │   │   │   ├── INoteService.cs
 │   │   │   ├── NoteService.cs
@@ -97,7 +97,7 @@ VKeeper/
 │   │   │   ├── Configuracoes/          # NoteConfiguration.cs, CategoryConfiguration.cs, NoteCategoryConfiguration.cs
 │   │   │   └── Migracoes/              # EF Core Migrations
 │   │   ├── Repositorios/               # NoteRepository.cs, CategoryRepository.cs
-│   │   ├── Servicos/                   # SystemDateTimeProvider.cs
+│   │   ├── Servicos/                   # SystemDateTimeProvider.cs, EmailSettings.cs, EmailDeliveryOptions.cs, SmtpEmailService.cs
 │   │   └── DependencyInjection.cs
 │   └── VKeeper.Web/
 │       ├── Controllers/                # HomeController, AccountController, NotesController, CategoriesController, TrashController, ErrorController
@@ -373,6 +373,7 @@ erDiagram
 | **ADR-17** | Inclusão de Lixeira (*soft delete*, restauração e exclusão permanente) no MVP com máquina de estados explícita (`IsDeleted`, `DeletedAtUtc`) | `Aprovada` |
 | **ADR-18** | Rebrand completo da marca e da solução de `VanderKeep` para `VKeeper` (`VKeeper.sln`, projetos/namespaces `VKeeper.*`, `VKeeperDbContext`, banco `VKeeperDb`) | `Aprovada` |
 | **ADR-19** | Connection string local de desenvolvimento em `appsettings.Development.json` (ignorado no `.gitignore` com `appsettings.Development.Example.json` versionado) e segredos de produção via GitHub Actions Secrets | `Aprovada` |
+| **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` contra Host Header Injection, rate limiting por IP, anti-enumeração, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso) e envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito ao ambiente `Development` | `Aprovada` |
 
 ---
 

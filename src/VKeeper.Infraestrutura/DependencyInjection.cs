@@ -11,7 +11,9 @@ namespace VKeeper.Infraestrutura;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        bool allowDevelopmentEmailFallback = false)
     {
         services.AddDbContext<VKeeperDbContext>((serviceProvider, options) =>
         {
@@ -30,6 +32,12 @@ public static class DependencyInjection
         services.AddScoped<INoteRepository, NoteRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+
+        services.Configure<EmailDeliveryOptions>(options =>
+        {
+            options.AllowDevelopmentLogFallback = allowDevelopmentEmailFallback;
+        });
+        services.AddScoped<IEmailService, SmtpEmailService>();
 
         return services;
     }

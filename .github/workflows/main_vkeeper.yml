@@ -184,6 +184,71 @@ jobs:
             --settings "DefaultConnection=$SQLSERVER_CONNECTIONSTRING" \
             --output none
 
+      - name: Configurar segurança de host e envio de e-mail SMTP no Azure Web App
+        env:
+          AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_ALLOWED_HOSTS: ${{ vars.AZURE_ALLOWED_HOSTS }}
+          EMAIL_PUBLIC_BASE_URL: ${{ vars.EMAIL_PUBLIC_BASE_URL }}
+          EMAIL_SMTP_HOST: ${{ secrets.EMAIL_SMTP_HOST }}
+          EMAIL_SMTP_PORT: ${{ secrets.EMAIL_SMTP_PORT }}
+          EMAIL_USE_STARTTLS: ${{ secrets.EMAIL_USE_STARTTLS }}
+          EMAIL_USERNAME: ${{ secrets.EMAIL_USERNAME }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_FROM_ADDRESS: ${{ secrets.EMAIL_FROM_ADDRESS }}
+          EMAIL_FROM_NAME: ${{ secrets.EMAIL_FROM_NAME }}
+        run: |
+          APP_NAME="${AZURE_WEBAPP_NAME:-vkeeper}"
+          RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-}"
+          ALLOWED_HOSTS="${AZURE_ALLOWED_HOSTS:-${APP_NAME}.azurewebsites.net}"
+          PUBLIC_BASE_URL="${EMAIL_PUBLIC_BASE_URL:-https://${APP_NAME}.azurewebsites.net}"
+
+          if [ -z "$RESOURCE_GROUP" ]; then
+            RESOURCE_GROUP=$(az webapp list --query "[?name=='${APP_NAME}'].resourceGroup | [0]" -o tsv)
+          fi
+
+          if [ -z "$RESOURCE_GROUP" ]; then
+            echo "::error::Não foi possível identificar o Resource Group do Web App '${APP_NAME}'."
+            exit 1
+          fi
+
+          az webapp config appsettings set \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --settings \
+              "AllowedHosts=$ALLOWED_HOSTS" \
+              "Email__PublicBaseUrl=$PUBLIC_BASE_URL" \
+            --output none
+
+          if [ -z "$EMAIL_SMTP_HOST" ]; then
+            echo "Secrets EMAIL_SMTP_* não configurados; mantendo configurações SMTP atuais do App Service."
+            exit 0
+          fi
+
+          if [ -z "$EMAIL_FROM_ADDRESS" ]; then
+            echo "::error::EMAIL_SMTP_HOST está configurado, mas EMAIL_FROM_ADDRESS está vazio."
+            exit 1
+          fi
+
+          SMTP_PORT="${EMAIL_SMTP_PORT:-587}"
+          if ! [[ "$SMTP_PORT" =~ ^[0-9]+$ ]] || [ "$SMTP_PORT" -lt 1 ] || [ "$SMTP_PORT" -gt 65535 ]; then
+            echo "::error::EMAIL_SMTP_PORT inválido ('${SMTP_PORT}'). Informe um inteiro entre 1 e 65535."
+            exit 1
+          fi
+
+          az webapp config appsettings set \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --settings \
+              "Email__SmtpHost=$EMAIL_SMTP_HOST" \
+              "Email__SmtpPort=$SMTP_PORT" \
+              "Email__UseStartTls=${EMAIL_USE_STARTTLS:-true}" \
+              "Email__Username=$EMAIL_USERNAME" \
+              "Email__Password=$EMAIL_PASSWORD" \
+              "Email__FromAddress=$EMAIL_FROM_ADDRESS" \
+              "Email__FromName=${EMAIL_FROM_NAME:-VKeeper}" \
+            --output none
+
       - name: Publicar no Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3

@@ -1,8 +1,12 @@
 using System.Net;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using VKeeper.Infraestrutura.Identity;
+using VKeeper.Infraestrutura.Servicos;
 using VKeeper.TestesIntegracao.Infraestrutura;
 
 namespace VKeeper.TestesIntegracao.Web;
@@ -260,6 +264,263 @@ public sealed class AccountIntegrationTests
     }
 
     [Fact]
+    public async Task LoginPage_ShouldDisplayForgotPasswordLink()
+    {
+        using var client = CreateClientNoRedirect();
+
+        var response = await client.GetAsync("/Account/Login");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("/Account/ForgotPassword", html);
+        Assert.Contains("Esqueci minha senha", html);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_WithoutAntiForgeryToken_ShouldReturnBadRequest()
+    {
+        using var client = CreateClientNoRedirect();
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Email"] = CreateUniqueEmail()
+        });
+
+        var response = await client.PostAsync("/Account/ForgotPassword", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_WithUnregisteredEmail_ShouldRedirectToConfirmationWithoutSendingEmail()
+    {
+        using var client = CreateClientNoRedirect();
+        var unknownEmail = CreateUniqueEmail();
+
+        var response = await RequestPasswordResetAsync(client, unknownEmail);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/Account/ForgotPasswordConfirmation", response.Headers.Location?.OriginalString);
+        Assert.Null(_factory.EmailService.GetLatestFor(unknownEmail));
+
+        var confirmationResponse = await client.GetAsync("/Account/ForgotPasswordConfirmation");
+        var confirmationHtml = await confirmationResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, confirmationResponse.StatusCode);
+        Assert.Contains("Se existir uma conta cadastrada", confirmationHtml);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithMissingOrMalformedParameters_ShouldRedirectToForgotPassword()
+    {
+        using var client = CreateClientNoRedirect();
+
+        var missingParamsResponse = await client.GetAsync("/Account/ResetPassword");
+        Assert.Equal(HttpStatusCode.Redirect, missingParamsResponse.StatusCode);
+        Assert.Equal("/Account/ForgotPassword", missingParamsResponse.Headers.Location?.OriginalString);
+
+        var malformedResponse = await client.GetAsync("/Account/ResetPassword?userId=not-a-guid&code=%%%");
+        Assert.Equal(HttpStatusCode.Redirect, malformedResponse.StatusCode);
+        Assert.Equal("/Account/ForgotPassword", malformedResponse.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task ForgotPasswordAndResetPassword_EndToEnd_ShouldReplacePasswordClearLockoutAndInvalidateToken()
+    {
+        var email = CreateUniqueEmail();
+        using (var seedClient = CreateClientNoRedirect())
+        {
+            var registerResponse = await RegisterUserAsync(seedClient, "Usuario Recuperacao", email, "SenhaAntiga1");
+            Assert.Equal(HttpStatusCode.Redirect, registerResponse.StatusCode);
+        }
+
+        // Trigger lockout to ensure password reset clears active lockout too.
+        using (var lockClient = CreateClientNoRedirect())
+        {
+            for (var attempt = 1; attempt <= 5; attempt++)
+            {
+                await LoginUserAsync(lockClient, email, "SenhaErrada9");
+            }
+        }
+
+        // 1. Request password reset link.
+        using var resetClient = CreateClientNoRedirect();
+        var forgotResponse = await RequestPasswordResetAsync(resetClient, email);
+        Assert.Equal(HttpStatusCode.Redirect, forgotResponse.StatusCode);
+        Assert.Equal("/Account/ForgotPasswordConfirmation", forgotResponse.Headers.Location?.OriginalString);
+
+        var sentEmail = _factory.EmailService.GetLatestFor(email);
+        Assert.NotNull(sentEmail);
+        Assert.Equal("Usuario Recuperacao", sentEmail.RecipientName);
+        Assert.DoesNotContain(email, sentEmail.ResetUrl, StringComparison.OrdinalIgnoreCase);
+
+        var resetUri = new Uri(sentEmail.ResetUrl);
+        Assert.Equal("/Account/ResetPassword", resetUri.AbsolutePath);
+
+        // 2. Open reset page and verify no-store cache headers and no-referrer policy.
+        var resetGetResponse = await resetClient.GetAsync(resetUri.PathAndQuery);
+        var resetGetHtml = await resetGetResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, resetGetResponse.StatusCode);
+        Assert.True(resetGetResponse.Headers.CacheControl?.NoStore == true);
+        Assert.True(resetGetResponse.Headers.TryGetValues("Referrer-Policy", out var referrerPolicies));
+        Assert.Contains("no-referrer", referrerPolicies);
+        Assert.Contains("Criar nova senha", resetGetHtml);
+
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(resetUri.Query);
+        var userId = query["userId"].ToString();
+        var code = query["code"].ToString();
+
+        // 3. Reject weak password on reset.
+        var weakResetResponse = await SubmitResetPasswordAsync(resetClient, userId, code, "fraca");
+        var weakResetHtml = await weakResetResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, weakResetResponse.StatusCode);
+        Assert.Contains("A nova senha deve ter entre", weakResetHtml);
+
+        // 4. Apply valid new password.
+        var validResetResponse = await SubmitResetPasswordAsync(resetClient, userId, code, "NovaSenhaForte2");
+        Assert.Equal(HttpStatusCode.Redirect, validResetResponse.StatusCode);
+        Assert.Equal("/Account/Login", validResetResponse.Headers.Location?.OriginalString);
+
+        var loginAfterReset = await resetClient.GetAsync("/Account/Login");
+        var loginAfterResetHtml = await loginAfterReset.Content.ReadAsStringAsync();
+        Assert.Contains("Senha redefinida com sucesso!", loginAfterResetHtml);
+
+        // 5. Old password fails and new password succeeds immediately (lockout cleared).
+        using var authClient = CreateClientNoRedirect();
+        var oldPasswordLogin = await LoginUserAsync(authClient, email, "SenhaAntiga1");
+        Assert.Equal(HttpStatusCode.OK, oldPasswordLogin.StatusCode);
+
+        var newPasswordLogin = await LoginUserAsync(authClient, email, "NovaSenhaForte2");
+        Assert.Equal(HttpStatusCode.Redirect, newPasswordLogin.StatusCode);
+        Assert.Equal("/Notes", newPasswordLogin.Headers.Location?.OriginalString);
+
+        // 6. Reusing the same reset token must be rejected.
+        using var replayClient = CreateClientNoRedirect();
+        var replayResponse = await SubmitResetPasswordAsync(replayClient, userId, code, "OutraSenhaForte3");
+        var replayHtml = await replayResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        Assert.Contains("Este link de redefinição é inválido ou expirou.", replayHtml);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithoutAntiForgeryToken_ShouldReturnBadRequest()
+    {
+        using var client = CreateClientNoRedirect();
+        var validCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("fake-token"));
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["UserId"] = Guid.CreateVersion7().ToString("D"),
+            ["Code"] = validCode,
+            ["NewPassword"] = "NovaSenhaForte2",
+            ["ConfirmNewPassword"] = "NovaSenhaForte2"
+        });
+
+        var response = await client.PostAsync("/Account/ResetPassword", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithInvalidTokenOrNonExistentUserOrEmptyHiddenFields_ShouldPreserveLockoutAndShowSameError()
+    {
+        var email = CreateUniqueEmail();
+        using (var seedClient = CreateClientNoRedirect())
+        {
+            var registerResponse = await RegisterUserAsync(seedClient, "Usuario Bloqueado", email, "SenhaForte1");
+            Assert.Equal(HttpStatusCode.Redirect, registerResponse.StatusCode);
+        }
+
+        Guid userId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await userManager.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            userId = user.Id;
+        }
+
+        using (var lockClient = CreateClientNoRedirect())
+        {
+            for (var attempt = 1; attempt <= 5; attempt++)
+            {
+                await LoginUserAsync(lockClient, email, "SenhaErrada9");
+            }
+        }
+
+        var invalidEncodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("invalid-reset-token"));
+
+        // 1. Existing locked user with invalid token must fail AND remain locked out.
+        using var client = CreateClientNoRedirect();
+        var invalidTokenResponse = await SubmitResetPasswordAsync(client, userId.ToString("D"), invalidEncodedCode, "NovaSenhaForte2");
+        var invalidTokenHtml = await invalidTokenResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, invalidTokenResponse.StatusCode);
+        Assert.Contains("Este link de redefinição é inválido ou expirou. Solicite um novo link.", invalidTokenHtml);
+        Assert.Contains("Solicitar um novo link de redefinição", invalidTokenHtml);
+
+        using (var verifyLockClient = CreateClientNoRedirect())
+        {
+            var lockedLogin = await LoginUserAsync(verifyLockClient, email, "SenhaForte1");
+            var lockedHtml = await lockedLogin.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, lockedLogin.StatusCode);
+            Assert.Contains("Conta temporariamente bloqueada", lockedHtml);
+        }
+
+        // 2. Non-existent user id with syntactically valid token must return the exact same error message.
+        var unknownUserResponse = await SubmitResetPasswordAsync(client, Guid.CreateVersion7().ToString("D"), invalidEncodedCode, "NovaSenhaForte2");
+        var unknownUserHtml = await unknownUserResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, unknownUserResponse.StatusCode);
+        Assert.Contains("Este link de redefinição é inválido ou expirou. Solicite um novo link.", unknownUserHtml);
+
+        // 3. Tampered empty hidden fields must show the visible error instead of failing silently.
+        var getValidPage = await client.GetAsync($"/Account/ResetPassword?userId={userId:D}&code={Uri.EscapeDataString(invalidEncodedCode)}");
+        var csrfToken = AntiForgeryHelper.ExtractRequestVerificationToken(await getValidPage.Content.ReadAsStringAsync());
+
+        using var emptyHiddenForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = csrfToken,
+            ["UserId"] = string.Empty,
+            ["Code"] = string.Empty,
+            ["NewPassword"] = "NovaSenhaForte2",
+            ["ConfirmNewPassword"] = "NovaSenhaForte2"
+        });
+
+        var emptyHiddenResponse = await client.PostAsync("/Account/ResetPassword", emptyHiddenForm);
+        var emptyHiddenHtml = await emptyHiddenResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, emptyHiddenResponse.StatusCode);
+        Assert.Contains("Este link de redefinição é inválido ou expirou. Solicite um novo link.", emptyHiddenHtml);
+        Assert.Contains("Solicitar um novo link de redefinição", emptyHiddenHtml);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_WhenEmailServiceThrows_ShouldStillRedirectNeutrallyWithoutServerError()
+    {
+        var email = CreateUniqueEmail();
+        using (var seedClient = CreateClientNoRedirect())
+        {
+            var registerResponse = await RegisterUserAsync(seedClient, "Usuario Falha Smtp", email, "SenhaForte1");
+            Assert.Equal(HttpStatusCode.Redirect, registerResponse.StatusCode);
+        }
+
+        _factory.EmailService.FailNextSendWith(new InvalidOperationException("Simulated SMTP outage."));
+
+        using var client = CreateClientNoRedirect();
+        var response = await RequestPasswordResetAsync(client, email);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/Account/ForgotPasswordConfirmation", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public void SecurityOptions_ShouldConfigureOneHourTokenLifespanAndDisableEmailFallbackOutsideDevelopment()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var tokenOptions = scope.ServiceProvider.GetRequiredService<IOptions<DataProtectionTokenProviderOptions>>().Value;
+        var deliveryOptions = scope.ServiceProvider.GetRequiredService<IOptions<EmailDeliveryOptions>>().Value;
+
+        Assert.Equal(TimeSpan.FromHours(1), tokenOptions.TokenLifespan);
+        Assert.False(deliveryOptions.AllowDevelopmentLogFallback);
+    }
+
+    [Fact]
     public async Task AccessDenied_ShouldRedirectToForbiddenErrorPage()
     {
         using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -359,5 +620,45 @@ public sealed class AccountIntegrationTests
         });
 
         return await client.PostAsync("/Account/ChangePassword", form);
+    }
+
+    private static async Task<HttpResponseMessage> RequestPasswordResetAsync(
+        HttpClient client,
+        string email)
+    {
+        var getResponse = await client.GetAsync("/Account/ForgotPassword");
+        var getHtml = await getResponse.Content.ReadAsStringAsync();
+        var token = AntiForgeryHelper.ExtractRequestVerificationToken(getHtml);
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Email"] = email
+        });
+
+        return await client.PostAsync("/Account/ForgotPassword", form);
+    }
+
+    private static async Task<HttpResponseMessage> SubmitResetPasswordAsync(
+        HttpClient client,
+        string userId,
+        string code,
+        string newPassword)
+    {
+        var getUrl = $"/Account/ResetPassword?userId={Uri.EscapeDataString(userId)}&code={Uri.EscapeDataString(code)}";
+        var getResponse = await client.GetAsync(getUrl);
+        var getHtml = await getResponse.Content.ReadAsStringAsync();
+        var token = AntiForgeryHelper.ExtractRequestVerificationToken(getHtml);
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["UserId"] = userId,
+            ["Code"] = code,
+            ["NewPassword"] = newPassword,
+            ["ConfirmNewPassword"] = newPassword
+        });
+
+        return await client.PostAsync("/Account/ResetPassword", form);
     }
 }
