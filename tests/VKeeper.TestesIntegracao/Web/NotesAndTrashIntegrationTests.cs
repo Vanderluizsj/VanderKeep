@@ -548,6 +548,126 @@ public sealed class NotesAndTrashIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/Trash/Empty", emptyForm)).StatusCode);
     }
 
+    [Fact]
+    public async Task NoteAppearanceAndKeepLayout_ShouldRenderSidebarSearchColorPatternAndEnforceAntiIdor()
+    {
+        using var clientA = CreateClientNoRedirect();
+        using var clientB = CreateClientNoRedirect();
+        var userAId = await RegisterAndSignInAsync(clientA);
+        await RegisterAndSignInAsync(clientB);
+
+        var categoryId = await SeedCategoryAsync(userAId, "Compras");
+
+        var tokenA = await GetNotesAntiForgeryTokenAsync(clientA);
+        using var createForm = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", tokenA),
+            new("Title", "Nota Personalizada"),
+            new("Description", "Com cor e fundo"),
+            new("Priority", NotePriority.High.ToString()),
+            new("Color", NoteColor.Mint.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.Dots.ToString()),
+            new("SelectedCategoryIds", categoryId.ToString())
+        });
+
+        var createResponse = await clientA.PostAsync("/Notes/Create", createForm);
+        Assert.Equal(HttpStatusCode.Redirect, createResponse.StatusCode);
+
+        var notesHtml = await clientA.GetStringAsync("/Notes");
+        Assert.Contains("vk-sidebar", notesHtml);
+        Assert.Contains("Pesquisar notas...", notesHtml);
+        Assert.Contains("Criar uma nota rápida...", notesHtml);
+        Assert.Contains("Compras", notesHtml);
+        Assert.Contains("note-color-mint", notesHtml);
+        Assert.Contains("note-pattern-dots", notesHtml);
+
+        // Sidebar isolation: User B must not see User A's categories, nor preselect them on Create.
+        var notesHtmlB = await clientB.GetStringAsync("/Notes");
+        Assert.DoesNotContain("Compras", notesHtmlB);
+        var createHtmlBWithForeignCategory = await clientB.GetStringAsync($"/Notes/Create?categoryId={categoryId}");
+        Assert.DoesNotContain(categoryId.ToString(), createHtmlBWithForeignCategory);
+
+        // Quick-note composer must not emit hidden SelectedCategoryIds for unknown/unowned categoryId.
+        var notesWithUnknownCategoryHtml = await clientA.GetStringAsync($"/Notes?categoryId={Guid.CreateVersion7()}");
+        Assert.DoesNotContain("name=\"SelectedCategoryIds\"", notesWithUnknownCategoryHtml);
+
+        Guid noteId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var createdNote = await db.Notes.SingleAsync(n => n.UserId == userAId && n.Title == "Nota Personalizada");
+            Assert.Equal(NoteColor.Mint, createdNote.Color);
+            Assert.Equal(NoteBackgroundPattern.Dots, createdNote.BackgroundPattern);
+            noteId = createdNote.Id;
+        }
+
+        var detailsHtml = await clientA.GetStringAsync($"/Notes/Details/{noteId}");
+        Assert.Contains("note-color-mint", detailsHtml);
+        Assert.Contains("note-pattern-dots", detailsHtml);
+
+        // Quick appearance update via POST with CSRF works for owner.
+        using var updateAppearanceForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = tokenA,
+            ["color"] = NoteColor.Sky.ToString(),
+            ["backgroundPattern"] = NoteBackgroundPattern.Waves.ToString(),
+            ["returnUrl"] = "/Notes"
+        });
+        var updateResponse = await clientA.PostAsync($"/Notes/UpdateAppearance/{noteId}", updateAppearanceForm);
+        Assert.Equal(HttpStatusCode.Redirect, updateResponse.StatusCode);
+        Assert.Equal("/Notes", updateResponse.Headers.Location?.OriginalString);
+
+        // Malformed color/pattern values must NOT silently reset appearance to Default/None.
+        using var malformedAppearanceForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = tokenA,
+            ["color"] = "CorInvalida",
+            ["backgroundPattern"] = "PadraoInvalido",
+            ["returnUrl"] = "https://evil.example.com/phish"
+        });
+        var malformedResponse = await clientA.PostAsync($"/Notes/UpdateAppearance/{noteId}", malformedAppearanceForm);
+        Assert.Equal(HttpStatusCode.Redirect, malformedResponse.StatusCode);
+        Assert.Equal("/Notes", malformedResponse.Headers.Location?.OriginalString);
+
+        // Anti-CSRF check on UpdateAppearance.
+        using var noCsrfForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["color"] = NoteColor.Coral.ToString(),
+            ["backgroundPattern"] = NoteBackgroundPattern.Grid.ToString()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, (await clientA.PostAsync($"/Notes/UpdateAppearance/{noteId}", noCsrfForm)).StatusCode);
+
+        // Anti-IDOR check: User B cannot alter User A's note appearance.
+        var tokenB = await GetNotesAntiForgeryTokenAsync(clientB);
+        using var idorForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = tokenB,
+            ["color"] = NoteColor.Coral.ToString(),
+            ["backgroundPattern"] = NoteBackgroundPattern.Lines.ToString()
+        });
+        var idorResponse = await clientB.PostAsync($"/Notes/UpdateAppearance/{noteId}", idorForm);
+        Assert.Equal(HttpStatusCode.NotFound, idorResponse.StatusCode);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var persisted = await db.Notes.SingleAsync(n => n.Id == noteId);
+            Assert.Equal(NoteColor.Sky, persisted.Color);
+            Assert.Equal(NoteBackgroundPattern.Waves, persisted.BackgroundPattern);
+        }
+
+        // Moving to trash preserves visual appearance on /Trash and rejects UpdateAppearance (404).
+        var moveToTrashResponse = await PostActionAsync(clientA, $"/Notes/MoveToTrash/{noteId}", tokenA);
+        Assert.Equal(HttpStatusCode.Redirect, moveToTrashResponse.StatusCode);
+
+        var trashHtml = await clientA.GetStringAsync("/Trash");
+        Assert.Contains("note-color-sky", trashHtml);
+        Assert.Contains("note-pattern-waves", trashHtml);
+
+        var trashedAppearanceResponse = await clientA.PostAsync($"/Notes/UpdateAppearance/{noteId}", updateAppearanceForm);
+        Assert.Equal(HttpStatusCode.NotFound, trashedAppearanceResponse.StatusCode);
+    }
+
     private HttpClient CreateClientNoRedirect()
     {
         return _factory.CreateClient(new WebApplicationFactoryClientOptions

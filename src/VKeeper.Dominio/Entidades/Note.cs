@@ -20,7 +20,9 @@ public sealed class Note : BaseEntity
         string title,
         string? description,
         NotePriority priority,
-        DateTime utcNow)
+        DateTime utcNow,
+        NoteColor color = NoteColor.Default,
+        NoteBackgroundPattern backgroundPattern = NoteBackgroundPattern.None)
     {
         if (userId == Guid.Empty)
         {
@@ -29,6 +31,7 @@ public sealed class Note : BaseEntity
 
         UserId = userId;
         ApplyDetails(title, description, priority);
+        ApplyAppearance(color, backgroundPattern);
         IsPinned = false;
         IsArchived = false;
         IsDeleted = false;
@@ -44,6 +47,10 @@ public sealed class Note : BaseEntity
 
     public NotePriority Priority { get; private set; } = NotePriority.Medium;
 
+    public NoteColor Color { get; private set; } = NoteColor.Default;
+
+    public NoteBackgroundPattern BackgroundPattern { get; private set; } = NoteBackgroundPattern.None;
+
     public bool IsPinned { get; private set; }
 
     public bool IsArchived { get; private set; }
@@ -58,6 +65,21 @@ public sealed class Note : BaseEntity
     {
         EnsureNotDeleted("Cannot edit a note that is in the trash.");
         ApplyDetails(title, description, priority);
+        SetUpdatedAudit(utcNow);
+    }
+
+    public void UpdateAppearance(NoteColor color, NoteBackgroundPattern backgroundPattern, DateTime utcNow)
+    {
+        EnsureNotDeleted("Cannot change appearance of a note that is in the trash.");
+        ValidateAppearance(color, backgroundPattern);
+
+        if (Color == color && BackgroundPattern == backgroundPattern)
+        {
+            return;
+        }
+
+        Color = color;
+        BackgroundPattern = backgroundPattern;
         SetUpdatedAudit(utcNow);
     }
 
@@ -215,5 +237,25 @@ public sealed class Note : BaseEntity
         Title = trimmedTitle;
         Description = normalizedDescription;
         Priority = priority;
+    }
+
+    private void ApplyAppearance(NoteColor color, NoteBackgroundPattern backgroundPattern)
+    {
+        ValidateAppearance(color, backgroundPattern);
+        Color = color;
+        BackgroundPattern = backgroundPattern;
+    }
+
+    private static void ValidateAppearance(NoteColor color, NoteBackgroundPattern backgroundPattern)
+    {
+        if (!Enum.IsDefined(color))
+        {
+            throw new DomainException("Invalid note color.");
+        }
+
+        if (!Enum.IsDefined(backgroundPattern))
+        {
+            throw new DomainException("Invalid note background pattern.");
+        }
     }
 }

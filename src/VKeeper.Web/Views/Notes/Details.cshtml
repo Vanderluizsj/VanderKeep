@@ -1,12 +1,14 @@
+@using VKeeper.Dominio.Enums
 @using VKeeper.Web.Servicos
 @model VKeeper.Web.ViewModels.Notes.NoteDetailsViewModel
 @{
     ViewData["Title"] = Model.Title;
     var detailsUrl = Url.Action("Details", "Notes", new { id = Model.Id });
     var backAction = Model.IsArchived ? "Archived" : "Index";
+    var surfaceClasses = NoteAppearanceDisplay.GetSurfaceClasses(Model.Color, Model.BackgroundPattern);
 }
 
-<section class="py-3">
+<section class="py-2">
     <div class="row justify-content-center">
         <div class="col-lg-9">
             <div class="mb-3">
@@ -15,7 +17,7 @@
                 </a>
             </div>
 
-            <article class="card border-0 shadow-sm">
+            <article class="card border shadow-sm @surfaceClasses @(Model.IsPinned ? "note-card-pinned" : "")">
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                         <h1 class="h3 fw-bold mb-0">@Model.Title</h1>
@@ -63,6 +65,54 @@
 
                     <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                         <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary btn-sm">Editar</a>
+
+                        <div class="dropdown d-inline">
+                            <button class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                                    type="button"
+                                    id="detailsPaletteBtn"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-auto-close="outside"
+                                    aria-expanded="false">
+                                Cor e fundo
+                            </button>
+                            <div class="dropdown-menu p-3 shadow-sm" aria-labelledby="detailsPaletteBtn">
+                                <div class="small fw-semibold text-muted mb-2">Cor da nota</div>
+                                <form asp-action="UpdateAppearance" asp-route-id="@Model.Id" method="post" class="d-flex flex-wrap gap-2 mb-3">
+                                    <input type="hidden" name="backgroundPattern" value="@Model.BackgroundPattern" />
+                                    <input type="hidden" name="returnUrl" value="@detailsUrl" />
+                                    @foreach (var color in Enum.GetValues<NoteColor>())
+                                    {
+                                        var colorLabel = NoteAppearanceDisplay.GetColorLabel(color);
+                                        var colorClass = NoteAppearanceDisplay.GetColorClass(color);
+                                        var isActiveColor = Model.Color == color;
+                                        <button type="submit"
+                                                name="color"
+                                                value="@color"
+                                                class="vk-card-swatch-btn @colorClass @(isActiveColor ? "active" : "")"
+                                                title="@colorLabel"
+                                                aria-label="Definir cor @colorLabel"
+                                                aria-pressed="@(isActiveColor ? "true" : "false")"></button>
+                                    }
+                                </form>
+                                <div class="small fw-semibold text-muted mb-2">Padrão de fundo</div>
+                                <form asp-action="UpdateAppearance" asp-route-id="@Model.Id" method="post" class="d-flex flex-wrap gap-1">
+                                    <input type="hidden" name="color" value="@Model.Color" />
+                                    <input type="hidden" name="returnUrl" value="@detailsUrl" />
+                                    @foreach (var pattern in Enum.GetValues<NoteBackgroundPattern>())
+                                    {
+                                        var patternLabel = NoteAppearanceDisplay.GetPatternLabel(pattern);
+                                        var isActivePattern = Model.BackgroundPattern == pattern;
+                                        <button type="submit"
+                                                name="backgroundPattern"
+                                                value="@pattern"
+                                                class="btn btn-sm @(isActivePattern ? "btn-primary" : "btn-outline-secondary")"
+                                                aria-pressed="@(isActivePattern ? "true" : "false")">
+                                            @patternLabel
+                                        </button>
+                                    }
+                                </form>
+                            </div>
+                        </div>
 
                         @if (!Model.IsArchived)
                         {

@@ -12,4 +12,6 @@ public sealed record NoteDetailsDto(
     bool IsArchived,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    IReadOnlyList<NoteCategoryBadgeDto> Categories);
+    IReadOnlyList<NoteCategoryBadgeDto> Categories,
+    NoteColor Color = NoteColor.Default,
+    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None);

@@ -207,16 +207,18 @@ O MVP (*Minimum Viable Product*) contempla os seguintes blocos funcionais:
 
 ## 10. Funcionalidades futuras (pós-MVP)
 
-Itens intencionalmente postergados para evoluções futuras, após estabilização do MVP:
+Roadmap de evoluções pós-MVP acordado com o solicitante:
 
+1. **Entrega 1 — Layout estilo Google Keep + Cores e Fundos nas notas (`Concluída`):** barra lateral colapsável com atalhos diretos de categorias, barra de pesquisa no topo, criação rápida inline, grid mais denso preservando a identidade visual do VKeeper e personalização de cores suaves + padrões sutis de fundo (`ADR-21`).
+2. **Entrega 2 — Arrastar e soltar (Drag & Drop) (`Planejada`):** reordenação manual de notas com persistência de `SortOrder`.
+3. **Entrega 3 — Notas tipo Lista / Checklist (`Planejada`):** suporte a itens marcáveis (ex.: lista de compras) vinculados à nota.
+4. **Entrega 4 — Colaboradores por e-mail (`Planejada`):** convite e compartilhamento de notas via e-mail (edição colaborativa de conteúdo/checklist; exclusão/lixeira e gestão de colaboradores restritas ao dono), com redirecionamento para criação de conta quando o convidado ainda não possuir cadastro.
+
+Outras ideias futuras (backlog):
 - Limpeza automática programada de notas antigas na lixeira (ex.: após 30 dias via background job).
 - Suporte a formatação rica / Markdown na descrição da nota (com sanitização segura de HTML).
-- Cores ou ícones personalizáveis nas categorias.
 - Confirmação de e-mail no cadastro *(recuperação de senha via SMTP/MailKit já implementada como evolução pós-MVP em RF04.1 / ADR-20)*.
-- Endpoints REST/JSON complementares no próprio `VKeeper.Web` para ações instantâneas sem recarregamento ou integrações futuras.
-- Compartilhamento de notas entre usuários.
-- Exportação de notas (ex.: JSON, Markdown ou PDF).
-- Exclusão de conta pelo próprio usuário (LGPD / autoatendimento).
+- Exportação de notas (ex.: JSON, Markdown ou PDF) e exclusão de conta pelo próprio usuário (LGPD).
 
 ---
 

@@ -70,7 +70,7 @@ VKeeper/
 │   ├── VKeeper.Dominio/
 │   │   ├── Comum/                      # BaseEntity e tipos base do domínio
 │   │   ├── Entidades/                  # Note.cs, Category.cs, NoteCategory.cs
-│   │   ├── Enums/                      # NotePriority.cs (termo técnico padrão .NET)
+│   │   ├── Enums/                      # NotePriority.cs, NoteSortBy.cs, NoteColor.cs, NoteBackgroundPattern.cs
 │   │   ├── Excecoes/                   # DomainException.cs e exceções específicas
 │   │   └── Interfaces/                 # INoteRepository.cs, ICategoryRepository.cs, IUnitOfWork.cs
 │   ├── VKeeper.Aplicacao/
@@ -165,6 +165,8 @@ flowchart TD
   - `string Title` *(obrigatório, máx. 150)*
   - `string? Description` *(opcional, máx. 5.000)*
   - `NotePriority Priority`
+  - `NoteColor Color` *(padrão `Default` — paleta curada de 10 cores suaves)*
+  - `NoteBackgroundPattern BackgroundPattern` *(padrão `None` — 6 padrões sutis CSS/SVG)*
   - `bool IsPinned`
   - `bool IsArchived`
   - `bool IsDeleted` *(exclusão lógica — Lixeira)*
@@ -173,6 +175,7 @@ flowchart TD
   - `DateTime UpdatedAtUtc`
   - Coleção de associações com categorias (`NoteCategories` — encapsulada como somente leitura) com métodos explícitos de domínio:
     - `UpdateDetails(title, description, priority, utcNow)` *(rejeita se `IsDeleted`)*
+    - `UpdateAppearance(color, backgroundPattern, utcNow)` *(rejeita se `IsDeleted` ou enum inválido; no-op preserva `UpdatedAtUtc`)*
     - `UpdateCategories(categoryIds, utcNow)` *(rejeita se `IsDeleted`; impede duplicatas)*
     - `Pin(utcNow)` *(rejeita se `IsArchived` ou `IsDeleted`)*
     - `Unpin(utcNow)` *(rejeita se `IsDeleted`)*
@@ -211,6 +214,8 @@ erDiagram
         nvarchar Title
         nvarchar Description
         int Priority
+        int Color
+        int BackgroundPattern
         bit IsPinned
         bit IsArchived
         bit IsDeleted
@@ -374,6 +379,7 @@ erDiagram
 | **ADR-18** | Rebrand completo da marca e da solução de `VanderKeep` para `VKeeper` (`VKeeper.sln`, projetos/namespaces `VKeeper.*`, `VKeeperDbContext`, banco `VKeeperDb`) | `Aprovada` |
 | **ADR-19** | Connection string local de desenvolvimento em `appsettings.Development.json` (ignorado no `.gitignore` com `appsettings.Development.Example.json` versionado) e segredos de produção via GitHub Actions Secrets | `Aprovada` |
 | **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` via `defaultHostName` contra Host Header Injection, rate limiting por IP, anti-enumeração, pré-preenchimento do e-mail via `sessionStorage` + mascaramento `EmailMasker` na confirmação, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso), envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito a `Development` e diagnóstico de logs Azure (`AddAzureWebAppDiagnostics`) | `Aprovada` |
+| **ADR-21** | Evolução visual e de aparência das notas (Entrega 1 pós-MVP): layout otimizado inspirado no Google Keep preservando a identidade VKeeper (topbar escura `bg-dark` com busca global, sidebar lateral colapsável via `SidebarViewComponent` com atalhos diretos de categorias, criação rápida inline e grid até 4 colunas com separação `Fixadas`/`Outras`) + propriedades `NoteColor` e `NoteBackgroundPattern` (cores suaves + padrões CSS/SVG compatíveis com CSP, migration `AddNoteAppearance`) | `Aprovada` |
 
 ---
 

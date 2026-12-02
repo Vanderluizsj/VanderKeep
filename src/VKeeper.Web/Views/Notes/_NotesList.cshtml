@@ -4,77 +4,173 @@
 @{
     var listAction = Model.IsArchivedView ? "Archived" : "Index";
     var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var selectedCategoryName = Model.Filter.CategoryId.HasValue
+        ? Model.AvailableCategories.FirstOrDefault(c => c.Id == Model.Filter.CategoryId.Value)?.Title
+        : null;
+    var pinnedNotes = !Model.IsArchivedView
+        ? Model.Notes.Items.Where(n => n.IsPinned).ToList()
+        : new List<VKeeper.Aplicacao.Notas.ListarNotas.NoteListItemDto>();
+    var otherNotes = !Model.IsArchivedView
+        ? Model.Notes.Items.Where(n => !n.IsPinned).ToList()
+        : Model.Notes.Items.ToList();
 }
 
-<section class="py-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-        <div>
-            <h1 class="h3 fw-bold mb-1">@(Model.IsArchivedView ? "Notas arquivadas" : "Minhas notas")</h1>
-            <p class="text-muted small mb-0">
-                @(Model.IsArchivedView
-                    ? "Notas concluídas ou guardadas para referência futura."
-                    : "Crie, priorize, fixe e organize suas anotações pessoais por categorias.")
-            </p>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-            @if (Model.IsArchivedView)
-            {
-                <a asp-action="Index" class="btn btn-outline-secondary">Ver notas ativas</a>
-            }
-            else
-            {
-                <a asp-action="Create" class="btn btn-primary">Nova nota</a>
-                <a asp-action="Archived" class="btn btn-outline-secondary">Arquivadas</a>
-            }
-        </div>
-    </div>
+<section>
+    @if (!Model.IsArchivedView)
+    {
+        <div class="vk-quick-note-wrap mx-auto mb-3">
+            <div class="card vk-quick-note-trigger bg-white shadow-sm px-3 py-2 d-flex flex-row align-items-center justify-content-between"
+                 role="button"
+                 tabindex="0"
+                 data-vkeeper-quick-open>
+                <span class="text-muted">Criar uma nota rápida...</span>
+                <span class="badge text-bg-primary">+ Nova nota</span>
+            </div>
 
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body">
-            <form asp-action="@listAction" method="get" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label for="searchTerm" class="form-label small text-muted mb-1">Buscar</label>
-                    <input id="searchTerm" name="searchTerm" value="@Model.Filter.SearchTerm"
-                           class="form-control form-control-sm" placeholder="Título ou descrição..." />
-                </div>
-                <div class="col-md-3">
-                    <label for="categoryId" class="form-label small text-muted mb-1">Categoria</label>
-                    <select id="categoryId" name="categoryId" class="form-select form-select-sm">
-                        <option value="">Todas as categorias</option>
-                        @foreach (var category in Model.AvailableCategories)
+            <div class="card border shadow-sm d-none note-color-default note-pattern-none"
+                 data-vkeeper-quick-form
+                 data-vkeeper-appearance-preview>
+                <div class="card-body p-3">
+                    <form asp-action="Create" method="post">
+                        @if (!string.IsNullOrWhiteSpace(selectedCategoryName) && Model.Filter.CategoryId.HasValue)
                         {
-                            <option value="@category.Id" selected="@(Model.Filter.CategoryId == category.Id)">@category.Title</option>
+                            <input type="hidden" name="SelectedCategoryIds" value="@Model.Filter.CategoryId.Value" />
                         }
-                    </select>
+                        <div class="mb-2">
+                            <input name="Title"
+                                   class="form-control form-control-sm fw-semibold bg-transparent border-0 px-0 shadow-none"
+                                   maxlength="150"
+                                   required
+                                   placeholder="Título"
+                                   aria-label="Título da nota" />
+                        </div>
+                        <div class="mb-2">
+                            <textarea name="Description"
+                                      class="form-control form-control-sm bg-transparent border-0 px-0 shadow-none"
+                                      rows="3"
+                                      maxlength="5000"
+                                      placeholder="Escreva sua anotação..."
+                                      aria-label="Descrição da nota"></textarea>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <select name="Priority" class="form-select form-select-sm w-auto" aria-label="Prioridade">
+                                    @foreach (var priority in Enum.GetValues<NotePriority>())
+                                    {
+                                        <option value="@priority" selected="@(priority == NotePriority.Medium)">
+                                            Prioridade: @NotePriorityDisplay.GetLabel(priority)
+                                        </option>
+                                    }
+                                </select>
+
+                                <div class="d-flex flex-wrap align-items-center gap-1" role="radiogroup" aria-label="Cor da nota">
+                                    @foreach (var color in Enum.GetValues<NoteColor>())
+                                    {
+                                        var quickColorId = $"quickColor_{color}";
+                                        var colorLabel = NoteAppearanceDisplay.GetColorLabel(color);
+                                        var colorClass = NoteAppearanceDisplay.GetColorClass(color);
+                                        <span class="vk-swatch-option">
+                                            <input class="vk-swatch-input"
+                                                   type="radio"
+                                                   name="Color"
+                                                   id="@quickColorId"
+                                                   value="@color"
+                                                   checked="@(color == NoteColor.Default)"
+                                                   data-vkeeper-color-class="@colorClass" />
+                                            <label class="vk-swatch @colorClass"
+                                                   for="@quickColorId"
+                                                   title="@colorLabel">
+                                                <span class="visually-hidden">@colorLabel</span>
+                                            </label>
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="d-flex align-items-center gap-2">
+                                <a asp-action="Create"
+                                   asp-route-categoryId="@Model.Filter.CategoryId"
+                                   class="btn btn-link btn-sm text-decoration-none px-1">Mais opções</a>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-vkeeper-quick-close>Fechar</button>
+                                <button type="submit" class="btn btn-primary btn-sm px-3">Salvar</button>
+                            </div>
+                        </div>
+                    </form>
                 </div>
-                <div class="col-md-2">
-                    <label for="priority" class="form-label small text-muted mb-1">Prioridade</label>
-                    <select id="priority" name="priority" class="form-select form-select-sm">
-                        <option value="">Todas</option>
-                        @foreach (var priority in Enum.GetValues<NotePriority>())
-                        {
-                            <option value="@priority" selected="@(Model.Filter.Priority == priority)">@NotePriorityDisplay.GetLabel(priority)</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label for="sortBy" class="form-label small text-muted mb-1">Ordenar por</label>
-                    <select id="sortBy" name="sortBy" class="form-select form-select-sm">
-                        <option value="@NoteSortBy.UpdatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.UpdatedAtDesc)">Última atualização</option>
-                        <option value="@NoteSortBy.CreatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.CreatedAtDesc)">Mais recentes</option>
-                        <option value="@NoteSortBy.PriorityDesc" selected="@(Model.Filter.SortBy == NoteSortBy.PriorityDesc)">Maior prioridade</option>
-                        <option value="@NoteSortBy.TitleAsc" selected="@(Model.Filter.SortBy == NoteSortBy.TitleAsc)">Título (A-Z)</option>
-                    </select>
-                </div>
-                <div class="col-12 d-flex gap-2 justify-content-end">
-                    @if (Model.Filter.HasActiveFilters)
-                    {
-                        <a asp-action="@listAction" class="btn btn-outline-secondary btn-sm">Limpar filtros</a>
-                    }
-                    <button type="submit" class="btn btn-dark btn-sm px-3">Filtrar</button>
-                </div>
-            </form>
+            </div>
         </div>
+    }
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-baseline gap-2 flex-wrap">
+            <h1 class="h4 fw-bold mb-0">
+                @if (Model.IsArchivedView)
+                {
+                    @:Notas arquivadas
+                }
+                else if (!string.IsNullOrWhiteSpace(selectedCategoryName))
+                {
+                    @selectedCategoryName
+                }
+                else
+                {
+                    @:Minhas notas
+                }
+            </h1>
+            @if (Model.Notes.TotalCount > 0)
+            {
+                <span class="small text-muted">
+                    Exibindo <strong>@Model.Notes.Items.Count</strong> de <strong>@Model.Notes.TotalCount</strong>
+                    @(Model.Notes.TotalCount == 1 ? "nota" : "notas")
+                    @if (Model.Notes.TotalPages > 1)
+                    {
+                        @:&bull; Página @Model.Notes.PageNumber de @Model.Notes.TotalPages
+                    }
+                </span>
+            }
+        </div>
+
+        <form asp-action="@listAction" method="get" class="d-flex flex-wrap align-items-center gap-2">
+            @if (!string.IsNullOrWhiteSpace(Model.Filter.SearchTerm))
+            {
+                <input type="hidden" name="searchTerm" value="@Model.Filter.SearchTerm" />
+            }
+            <select id="categoryId" name="categoryId" class="form-select form-select-sm w-auto" aria-label="Filtrar por categoria">
+                <option value="">Todas as categorias</option>
+                @foreach (var category in Model.AvailableCategories)
+                {
+                    <option value="@category.Id" selected="@(Model.Filter.CategoryId == category.Id)">@category.Title</option>
+                }
+            </select>
+
+            <select id="priority" name="priority" class="form-select form-select-sm w-auto" aria-label="Filtrar por prioridade">
+                <option value="">Prioridade: Todas</option>
+                @foreach (var priority in Enum.GetValues<NotePriority>())
+                {
+                    <option value="@priority" selected="@(Model.Filter.Priority == priority)">@NotePriorityDisplay.GetLabel(priority)</option>
+                }
+            </select>
+
+            <select id="sortBy" name="sortBy" class="form-select form-select-sm w-auto" aria-label="Ordenar notas">
+                <option value="@NoteSortBy.UpdatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.UpdatedAtDesc)">Última atualização</option>
+                <option value="@NoteSortBy.CreatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.CreatedAtDesc)">Mais recentes</option>
+                <option value="@NoteSortBy.PriorityDesc" selected="@(Model.Filter.SortBy == NoteSortBy.PriorityDesc)">Maior prioridade</option>
+                <option value="@NoteSortBy.TitleAsc" selected="@(Model.Filter.SortBy == NoteSortBy.TitleAsc)">Título (A-Z)</option>
+            </select>
+
+            <button type="submit" class="btn btn-dark btn-sm">Filtrar</button>
+
+            @if (Model.Filter.HasActiveFilters)
+            {
+                <a asp-action="@listAction" class="btn btn-outline-secondary btn-sm">Limpar filtros</a>
+            }
+
+            @if (!Model.IsArchivedView)
+            {
+                <a asp-action="Create" asp-route-categoryId="@Model.Filter.CategoryId" class="btn btn-primary btn-sm">Nova nota</a>
+            }
+        </form>
     </div>
 
     @if (Model.Notes.Items.Count == 0)
@@ -96,7 +192,7 @@
                 else
                 {
                     <h2 class="h5 fw-semibold mb-2">Você ainda não possui notas</h2>
-                    <p class="text-muted mb-4">Crie sua primeira anotação e, se quiser, organize tudo com categorias.</p>
+                    <p class="text-muted mb-4">Crie sua primeira anotação e, se quiser, organize tudo com categorias, cores e fundos.</p>
                     <div class="d-flex justify-content-center gap-2 flex-wrap">
                         <a asp-action="Create" class="btn btn-primary">Criar primeira nota</a>
                         <a asp-controller="Categories" asp-action="Index" class="btn btn-outline-secondary">Gerenciar categorias</a>
@@ -107,109 +203,30 @@
     }
     else
     {
-        <div class="d-flex justify-content-between align-items-center mb-3 small text-muted">
-            <span>
-                Exibindo <strong>@Model.Notes.Items.Count</strong> de <strong>@Model.Notes.TotalCount</strong>
-                @(Model.Notes.TotalCount == 1 ? "nota" : "notas")
-            </span>
-            @if (Model.Notes.TotalPages > 1)
+        @if (pinnedNotes.Count > 0)
+        {
+            <div class="vk-section-heading text-uppercase fw-semibold mb-2">Fixadas</div>
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 mb-4">
+                @foreach (var note in pinnedNotes)
+                {
+                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl)" />
+                }
+            </div>
+        }
+
+        @if (otherNotes.Count > 0)
+        {
+            @if (pinnedNotes.Count > 0)
             {
-                <span>Página @Model.Notes.PageNumber de @Model.Notes.TotalPages</span>
+                <div class="vk-section-heading text-uppercase fw-semibold mb-2">Outras</div>
             }
-        </div>
-
-        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
-            @foreach (var note in Model.Notes.Items)
-            {
-                <div class="col">
-                    <article class="card note-card h-100 shadow-sm @(note.IsPinned ? "border-warning border-2" : "border-0")">
-                        <div class="card-body d-flex flex-column">
-                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                <h2 class="h6 fw-bold mb-0">
-                                    <a asp-action="Details" asp-route-id="@note.Id" class="text-decoration-none text-dark stretched-link">
-                                        @note.Title
-                                    </a>
-                                </h2>
-                                <span class="badge @NotePriorityDisplay.GetBadgeClass(note.Priority) flex-shrink-0">
-                                    @NotePriorityDisplay.GetLabel(note.Priority)
-                                </span>
-                            </div>
-
-                            @if (note.IsPinned)
-                            {
-                                <div class="mb-2">
-                                    <span class="badge text-bg-warning">Fixada</span>
-                                </div>
-                            }
-
-                            @if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
-                            {
-                                <p class="card-text text-muted small mb-3 flex-grow-1">@note.DescriptionPreview</p>
-                            }
-                            else
-                            {
-                                <p class="card-text text-muted small fst-italic mb-3 flex-grow-1">Sem descrição.</p>
-                            }
-
-                            @if (note.Categories.Count > 0)
-                            {
-                                <div class="d-flex flex-wrap gap-1 mb-3">
-                                    @foreach (var category in note.Categories)
-                                    {
-                                        <span class="badge text-bg-light border text-dark">@category.Title</span>
-                                    }
-                                </div>
-                            }
-
-                            <div class="small text-secondary mt-auto">
-                                Atualizada em @note.UpdatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
-                            </div>
-                        </div>
-
-                        <div class="card-footer bg-white border-top-0 pt-0 pb-3 position-relative note-card-actions">
-                            <div class="d-flex flex-wrap gap-1">
-                                <a asp-action="Edit" asp-route-id="@note.Id" class="btn btn-outline-primary btn-sm">Editar</a>
-
-                                @if (!Model.IsArchivedView)
-                                {
-                                    @if (note.IsPinned)
-                                    {
-                                        <form asp-action="Unpin" asp-route-id="@note.Id" method="post" class="d-inline">
-                                            <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                            <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
-                                        </form>
-                                    }
-                                    else
-                                    {
-                                        <form asp-action="Pin" asp-route-id="@note.Id" method="post" class="d-inline">
-                                            <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                            <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
-                                        </form>
-                                    }
-
-                                    <form asp-action="Archive" asp-route-id="@note.Id" method="post" class="d-inline">
-                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <form asp-action="Unarchive" asp-route-id="@note.Id" method="post" class="d-inline">
-                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                        <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
-                                    </form>
-                                }
-
-                                <form asp-action="MoveToTrash" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
-                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
-                                    <button type="submit" class="btn btn-outline-danger btn-sm">Lixeira</button>
-                                </form>
-                            </div>
-                        </div>
-                    </article>
-                </div>
-            }
-        </div>
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+                @foreach (var note in otherNotes)
+                {
+                    <partial name="_NoteCard" model="(note, Model.IsArchivedView, currentUrl)" />
+                }
+            </div>
+        }
 
         @if (Model.Notes.TotalPages > 1)
         {

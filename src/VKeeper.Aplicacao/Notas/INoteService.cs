@@ -4,6 +4,7 @@ using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
 using VKeeper.Aplicacao.Notas.ObterNota;
+using VKeeper.Dominio.Enums;
 
 namespace VKeeper.Aplicacao.Notas;
 
@@ -24,6 +25,12 @@ public interface INoteService
     Task<Result<Guid>> CreateAsync(CreateNoteRequest request, CancellationToken cancellationToken = default);
 
     Task<Result> UpdateAsync(UpdateNoteRequest request, CancellationToken cancellationToken = default);
+
+    Task<Result> UpdateAppearanceAsync(
+        Guid id,
+        NoteColor color,
+        NoteBackgroundPattern backgroundPattern,
+        CancellationToken cancellationToken = default);
 
     Task<Result> PinAsync(Guid id, CancellationToken cancellationToken = default);
 

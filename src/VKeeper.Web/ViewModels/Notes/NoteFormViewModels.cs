@@ -21,6 +21,14 @@ public sealed class CreateNoteViewModel
     [Display(Name = "Prioridade")]
     public NotePriority Priority { get; set; } = NotePriority.Medium;
 
+    [EnumDataType(typeof(NoteColor), ErrorMessage = "Selecione uma cor válida.")]
+    [Display(Name = "Cor do cartão")]
+    public NoteColor Color { get; set; } = NoteColor.Default;
+
+    [EnumDataType(typeof(NoteBackgroundPattern), ErrorMessage = "Selecione um padrão de fundo válido.")]
+    [Display(Name = "Padrão de fundo")]
+    public NoteBackgroundPattern BackgroundPattern { get; set; } = NoteBackgroundPattern.None;
+
     [Display(Name = "Categorias")]
     public List<Guid> SelectedCategoryIds { get; set; } = [];
 
@@ -45,6 +53,14 @@ public sealed class EditNoteViewModel
     [EnumDataType(typeof(NotePriority), ErrorMessage = "Selecione uma prioridade válida.")]
     [Display(Name = "Prioridade")]
     public NotePriority Priority { get; set; } = NotePriority.Medium;
+
+    [EnumDataType(typeof(NoteColor), ErrorMessage = "Selecione uma cor válida.")]
+    [Display(Name = "Cor do cartão")]
+    public NoteColor Color { get; set; } = NoteColor.Default;
+
+    [EnumDataType(typeof(NoteBackgroundPattern), ErrorMessage = "Selecione um padrão de fundo válido.")]
+    [Display(Name = "Padrão de fundo")]
+    public NoteBackgroundPattern BackgroundPattern { get; set; } = NoteBackgroundPattern.None;
 
     [Display(Name = "Categorias")]
     public List<Guid> SelectedCategoryIds { get; set; } = [];

@@ -13,6 +13,10 @@ public sealed class NoteDetailsViewModel
 
     public NotePriority Priority { get; init; }
 
+    public NoteColor Color { get; init; } = NoteColor.Default;
+
+    public NoteBackgroundPattern BackgroundPattern { get; init; } = NoteBackgroundPattern.None;
+
     public bool IsPinned { get; init; }
 
     public bool IsArchived { get; init; }

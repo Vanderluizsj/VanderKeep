@@ -1,0 +1,53 @@
+@using VKeeper.Dominio.Enums
+@using VKeeper.Web.Servicos
+@model (NoteColor Color, NoteBackgroundPattern BackgroundPattern)
+
+<div class="mb-3">
+    <span class="form-label d-block">Cor do cartão</span>
+    <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Cor do cartão">
+        @foreach (var color in Enum.GetValues<NoteColor>())
+        {
+            var colorId = $"noteColor_{color}";
+            var colorLabel = NoteAppearanceDisplay.GetColorLabel(color);
+            var colorClass = NoteAppearanceDisplay.GetColorClass(color);
+            <div class="vk-swatch-option">
+                <input class="vk-swatch-input"
+                       type="radio"
+                       name="Color"
+                       id="@colorId"
+                       value="@color"
+                       checked="@(Model.Color == color)"
+                       data-vkeeper-color-class="@colorClass" />
+                <label class="vk-swatch @colorClass"
+                       for="@colorId"
+                       title="@colorLabel">
+                    <span class="visually-hidden">@colorLabel</span>
+                </label>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="mb-3">
+    <span class="form-label d-block">Padrão de fundo</span>
+    <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Padrão de fundo">
+        @foreach (var pattern in Enum.GetValues<NoteBackgroundPattern>())
+        {
+            var patternId = $"notePattern_{pattern}";
+            var patternLabel = NoteAppearanceDisplay.GetPatternLabel(pattern);
+            var patternClass = NoteAppearanceDisplay.GetPatternClass(pattern);
+            <div class="vk-pattern-option">
+                <input class="vk-swatch-input"
+                       type="radio"
+                       name="BackgroundPattern"
+                       id="@patternId"
+                       value="@pattern"
+                       checked="@(Model.BackgroundPattern == pattern)"
+                       data-vkeeper-pattern-class="@patternClass" />
+                <label class="vk-pattern-swatch @patternClass"
+                       for="@patternId"
+                       title="@patternLabel">@patternLabel</label>
+            </div>
+        }
+    </div>
+</div>

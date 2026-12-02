@@ -10,4 +10,6 @@ public sealed record TrashNoteItemDto(
     NotePriority Priority,
     DateTime DeletedAtUtc,
     DateTime UpdatedAtUtc,
-    IReadOnlyList<NoteCategoryBadgeDto> Categories);
+    IReadOnlyList<NoteCategoryBadgeDto> Categories,
+    NoteColor Color = NoteColor.Default,
+    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None);

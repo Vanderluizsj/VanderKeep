@@ -3,15 +3,16 @@
 @model VKeeper.Web.ViewModels.Notes.CreateNoteViewModel
 @{
     ViewData["Title"] = "Nova nota";
+    var surfaceClasses = NoteAppearanceDisplay.GetSurfaceClasses(Model.Color, Model.BackgroundPattern);
 }
 
-<section class="py-3">
+<section class="py-2">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <div class="card border-0 shadow-sm">
+            <div class="card border shadow-sm @surfaceClasses" data-vkeeper-appearance-preview>
                 <div class="card-body p-4">
                     <h1 class="h4 fw-bold mb-1">Nova nota</h1>
-                    <p class="text-muted small mb-4">Registre sua anotação, escolha a prioridade e associe categorias se desejar.</p>
+                    <p class="text-muted small mb-4">Registre sua anotação, escolha a prioridade, personalize cor/fundo e associe categorias.</p>
 
                     <form asp-action="Create" method="post" novalidate>
                         <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
@@ -38,6 +39,8 @@
                             </select>
                             <span asp-validation-for="Priority" class="text-danger small"></span>
                         </div>
+
+                        <partial name="_NoteAppearancePicker" model="(Model.Color, Model.BackgroundPattern)" />
 
                         <div class="mb-4">
                             <label class="form-label d-block">Categorias</label>

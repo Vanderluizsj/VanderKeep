@@ -267,6 +267,49 @@ public sealed class NoteTests
         Assert.Throws<DomainException>(() => note.Restore(CreatedAt.AddMinutes(1)));
     }
 
+    [Fact]
+    public void ConstructorAndUpdateAppearance_ShouldValidateAndApplyColorAndBackgroundPattern()
+    {
+        var note = new Note(
+            Guid.CreateVersion7(),
+            "Nota Colorida",
+            "Texto",
+            NotePriority.High,
+            CreatedAt,
+            NoteColor.Mint,
+            NoteBackgroundPattern.Dots);
+
+        Assert.Equal(NoteColor.Mint, note.Color);
+        Assert.Equal(NoteBackgroundPattern.Dots, note.BackgroundPattern);
+
+        // No-op appearance update must preserve UpdatedAtUtc.
+        note.UpdateAppearance(NoteColor.Mint, NoteBackgroundPattern.Dots, CreatedAt.AddMinutes(1));
+        Assert.Equal(CreatedAt, note.UpdatedAtUtc);
+
+        // Actual update changes color/pattern and UpdatedAtUtc.
+        var updatedAt = CreatedAt.AddMinutes(5);
+        note.UpdateAppearance(NoteColor.Sky, NoteBackgroundPattern.Waves, updatedAt);
+        Assert.Equal(NoteColor.Sky, note.Color);
+        Assert.Equal(NoteBackgroundPattern.Waves, note.BackgroundPattern);
+        Assert.Equal(updatedAt, note.UpdatedAtUtc);
+
+        // Invalid enum values must throw DomainException.
+        Assert.Throws<DomainException>(() => new Note(
+            Guid.CreateVersion7(),
+            "Inválida",
+            null,
+            NotePriority.Medium,
+            CreatedAt,
+            (NoteColor)999,
+            NoteBackgroundPattern.None));
+        Assert.Throws<DomainException>(() => note.UpdateAppearance((NoteColor)999, NoteBackgroundPattern.None, updatedAt.AddMinutes(1)));
+        Assert.Throws<DomainException>(() => note.UpdateAppearance(NoteColor.Default, (NoteBackgroundPattern)999, updatedAt.AddMinutes(1)));
+
+        // Appearance cannot be modified while in trash.
+        note.MoveToTrash(updatedAt.AddMinutes(2));
+        Assert.Throws<DomainException>(() => note.UpdateAppearance(NoteColor.Coral, NoteBackgroundPattern.Lines, updatedAt.AddMinutes(3)));
+    }
+
     private static Note CreateSampleNote() =>
         new(Guid.CreateVersion7(), "Nota inicial", "Descrição inicial", NotePriority.Medium, CreatedAt);
 }

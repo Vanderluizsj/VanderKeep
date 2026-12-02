@@ -7,7 +7,7 @@
 ## Status geral
 
 - **Status do MVP:** **Todas as fases do MVP (Fases 0 a 6) concluídas e aprovadas em auditoria técnica independente!**
-- **Build e Testes (Release):** **0 avisos, 0 erros** — **162/162 testes aprovados** (`72` unitários + `90` de integração contra SQL Server real `VKeeperDb_Test`).
+- **Build e Testes (Release):** **0 avisos, 0 erros** — **165/165 testes aprovados** (`74` unitários + `91` de integração contra SQL Server real `VKeeperDb_Test`).
 - **Repositório remoto:** `origin` configurado em `https://github.com/Vanderluizsj/VanderKeep.git` com pipeline unificado CI/CD em `.github/workflows/main_vkeeper.yml` (Azure App Service `vkeeper` + Azure SQL via OIDC e EF Core Migration Bundle — `ADR-15` aprovada).
 
 ---
@@ -55,6 +55,10 @@
 - Infraestrutura de e-mail e observabilidade (`ADR-20`): contrato `IEmailService` em `VKeeper.Aplicacao.Comum`, implementação `SmtpEmailService` com `MailKit 5.0.0` em `VKeeper.Infraestrutura` (HTML + texto plano escapados, sanitização CRLF, validação de URI `http`/`https` e `FromAddress`), fallback automático para log restrito ao ambiente `Development`, `AddAzureWebAppDiagnostics()` para Fluxo de Logs no Azure App Service Windows e suporte validado a secrets `EMAIL_*` no pipeline `.github/workflows/main_vkeeper.yml`.
 - Cobertura automatizada: `FakeEmailService`, `SmtpEmailServiceTests` (em `Infraestrutura/`), `EmailMaskerTests`, `IdentityErrorTranslatorTests` (`InvalidToken`) e testes ponta a ponta + segurança em `AccountIntegrationTests`.
 
+### Melhoria de UX #2 (Entrega 1 pós-MVP) — Layout otimizado + Cores e Fundos nas notas (Concluída em 2026-12-02)
+- **Domínio e Persistência (`ADR-21`):** enums `NoteColor` (10 cores suaves) e `NoteBackgroundPattern` (6 padrões sutis em CSS/SVG compatíveis com CSP), métodos `UpdateAppearance` em `Note`, mapeamento Fluent API com valores padrão seguros e migration `20261202170824_AddNoteAppearance` aplicada em `VKeeperDb`.
+- **Aplicação e Web:** propagação em `CreateNote`/`UpdateNote`/DTOs + `UpdateAppearanceAsync` com proteção CSRF e anti-IDOR; novo layout mantendo a identidade visual do VKeeper (topbar `bg-dark` com pesquisa global, sidebar colapsável/offcanvas via `SidebarViewComponent` com categorias e contadores, criação rápida inline `"Criar uma nota rápida..."`, grid responsivo até 4 colunas com seções `FIXADAS` e `OUTRAS`, preview ao vivo em `Create`/`Edit` e paleta rápida nos cards e detalhes).
+
 ---
 
 ## Testes executados
@@ -76,7 +80,8 @@
 - **Fase 5 (2026-11-27):** Rodada 1 Aprovado com ressalvas -> Rodada 2 **Aprovado**.
 - **Fase 6 (2026-11-27):** Rodada 1 Aprovado com ressalvas (2 Médios: `bfcache`/reentrada em `site.js` e teste real de `UnitOfWork` contra SQL Server; 2 Baixos: `cancel-in-progress` no `ci.yml` e `aria-current="page"`) -> Rodada 2 **Aprovado** com zero achados remanescentes.
 - **Pipeline CI/CD Azure (2026-11-27):** Rodada 1 Aprovado com ressalvas (trava `refs/heads/main`, `working-directory: ./efbundle`, alinhamento documental) -> Rodada 2 **Aprovado**.
-- **Melhoria de UX #1 — Esqueci minha senha (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: `PublicBaseUrl`/`AllowedHosts`; 3 Médios: rate limiting, validação de secrets SMTP no workflow e cobertura de testes; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`149/149` testes em Release).
+- **Melhoria de UX #1 — Esqueci minha senha (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: `PublicBaseUrl`/`AllowedHosts`; 3 Médios: rate limiting, validação de secrets SMTP no workflow e cobertura de testes; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`149/149` testes em Release). Evolução incremental (Opção A + `EmailMasker` + Azure diagnostics) **Aprovada** em auditoria independente (`162/162` testes em Release).
+- **Melhoria de UX #2 — Entrega 1 Layout otimizado + Cores e Fundos (2026-12-02):** Rodada 1 Aprovado com ressalvas (5 Médios: `ModelState` em `UpdateAppearance`, invocação única da `SidebarViewComponent`, stacking context/consolidação de forms da paleta, acessibilidade WCAG e guarda de `SelectedCategoryIds`; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`165/165` testes em Release).
 
 ---
 

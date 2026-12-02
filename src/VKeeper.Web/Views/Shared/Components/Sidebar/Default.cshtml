@@ -1,0 +1,95 @@
+@model VKeeper.Web.ViewComponents.SidebarViewModel
+@{
+    var isAllNotesActive = Model.CurrentController == "Notes"
+        && Model.CurrentAction != "Archived"
+        && !Model.ActiveCategoryId.HasValue;
+    var isArchivedActive = Model.CurrentController == "Notes" && Model.CurrentAction == "Archived";
+    var isTrashActive = Model.CurrentController == "Trash";
+    var isCategoriesActive = Model.CurrentController == "Categories";
+}
+
+<nav class="vk-sidebar-nav py-2" aria-label="Navegação principal">
+    <ul class="list-unstyled mb-2">
+        <li>
+            <a class="vk-nav-item @(isAllNotesActive ? "active" : "")"
+               aria-current="@(isAllNotesActive ? "page" : null)"
+               title="Notas"
+               aria-label="Notas"
+               asp-controller="Notes" asp-action="Index">
+                <svg class="vk-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.75 10.69c.68.54 1.13 1.35 1.25 2.31h5c.12-.96.57-1.77 1.25-2.31A6 6 0 0 0 12 3Z" />
+                </svg>
+                <span class="vk-nav-label">Notas</span>
+            </a>
+        </li>
+        <li>
+            <a class="vk-nav-item @(isArchivedActive ? "active" : "")"
+               aria-current="@(isArchivedActive ? "page" : null)"
+               title="Arquivadas"
+               aria-label="Arquivadas"
+               asp-controller="Notes" asp-action="Archived">
+                <svg class="vk-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M5 7v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7M9.5 11.5h5M4 4h16v3H4V4Z" />
+                </svg>
+                <span class="vk-nav-label">Arquivadas</span>
+            </a>
+        </li>
+        <li>
+            <a class="vk-nav-item @(isTrashActive ? "active" : "")"
+               aria-current="@(isTrashActive ? "page" : null)"
+               title="Lixeira"
+               aria-label="Lixeira"
+               asp-controller="Trash" asp-action="Index">
+                <svg class="vk-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+                </svg>
+                <span class="vk-nav-label">Lixeira</span>
+            </a>
+        </li>
+    </ul>
+
+    <hr class="mx-3 my-2 text-secondary opacity-25" />
+
+    <div class="vk-sidebar-section-title px-3 py-1 text-uppercase text-muted fw-semibold">
+        Categorias
+    </div>
+
+    <ul class="list-unstyled mb-2">
+        @foreach (var category in Model.Categories)
+        {
+            var isCategoryActive = Model.CurrentController == "Notes"
+                && Model.CurrentAction != "Archived"
+                && Model.ActiveCategoryId == category.Id;
+
+            <li>
+                <a class="vk-nav-item @(isCategoryActive ? "active" : "")"
+                   aria-current="@(isCategoryActive ? "page" : null)"
+                   asp-controller="Notes" asp-action="Index" asp-route-categoryId="@category.Id"
+                   title="@category.Title"
+                   aria-label="Categoria @category.Title">
+                    <svg class="vk-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M3 11.5V5a2 2 0 0 1 2-2h6.5a2 2 0 0 1 1.41.59l7.5 7.5a2 2 0 0 1 0 2.82l-6.5 6.5a2 2 0 0 1-2.82 0l-7.5-7.5A2 2 0 0 1 3 11.5Z" />
+                    </svg>
+                    <span class="vk-nav-label text-truncate flex-grow-1">@category.Title</span>
+                    @if (category.NoteCount > 0)
+                    {
+                        <span class="vk-nav-count small text-muted">@category.NoteCount</span>
+                    }
+                </a>
+            </li>
+        }
+
+        <li>
+            <a class="vk-nav-item @(isCategoriesActive ? "active" : "")"
+               aria-current="@(isCategoriesActive ? "page" : null)"
+               title="Gerenciar categorias"
+               aria-label="Gerenciar categorias"
+               asp-controller="Categories" asp-action="Index">
+                <svg class="vk-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+                <span class="vk-nav-label">Gerenciar categorias</span>
+            </a>
+        </li>
+    </ul>
+</nav>

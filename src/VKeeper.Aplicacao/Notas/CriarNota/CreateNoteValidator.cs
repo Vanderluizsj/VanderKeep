@@ -21,6 +21,14 @@ public sealed class CreateNoteValidator : AbstractValidator<CreateNoteRequest>
             .IsInEnum()
             .WithMessage("Selecione uma prioridade válida.");
 
+        RuleFor(x => x.Color)
+            .IsInEnum()
+            .WithMessage("Selecione uma cor válida.");
+
+        RuleFor(x => x.BackgroundPattern)
+            .IsInEnum()
+            .WithMessage("Selecione um padrão de fundo válido.");
+
         RuleFor(x => x.CategoryIds)
             .Must(ids => ids is null || ids.All(id => id != Guid.Empty))
             .WithMessage("Uma ou mais categorias selecionadas são inválidas.");

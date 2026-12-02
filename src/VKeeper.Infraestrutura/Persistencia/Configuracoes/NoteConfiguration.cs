@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using VKeeper.Dominio.Entidades;
+using VKeeper.Dominio.Enums;
 using VKeeper.Infraestrutura.Identity;
 
 namespace VKeeper.Infraestrutura.Persistencia.Configuracoes;
@@ -26,6 +27,16 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.Property(n => n.Priority)
             .IsRequired()
             .HasConversion<int>();
+
+        builder.Property(n => n.Color)
+            .IsRequired()
+            .HasConversion<int>()
+            .HasDefaultValue(NoteColor.Default);
+
+        builder.Property(n => n.BackgroundPattern)
+            .IsRequired()
+            .HasConversion<int>()
+            .HasDefaultValue(NoteBackgroundPattern.None);
 
         builder.Property(n => n.IsPinned).IsRequired();
         builder.Property(n => n.IsArchived).IsRequired();

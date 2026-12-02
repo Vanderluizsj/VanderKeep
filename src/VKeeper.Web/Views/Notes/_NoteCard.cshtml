@@ -1,0 +1,145 @@
+@using VKeeper.Dominio.Enums
+@using VKeeper.Web.Servicos
+@model (VKeeper.Aplicacao.Notas.ListarNotas.NoteListItemDto Note, bool IsArchivedView, string CurrentUrl)
+@{
+    var note = Model.Note;
+    var surfaceClasses = NoteAppearanceDisplay.GetSurfaceClasses(note.Color, note.BackgroundPattern);
+    var paletteMenuId = $"palette_{note.Id:N}";
+}
+
+<div class="col">
+    <article class="card note-card h-100 shadow-sm @surfaceClasses @(note.IsPinned ? "note-card-pinned" : "")">
+        <div class="card-body d-flex flex-column p-3">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                <h2 class="h6 fw-bold mb-0">
+                    <a asp-action="Details" asp-route-id="@note.Id" class="text-decoration-none text-dark stretched-link">
+                        @note.Title
+                    </a>
+                </h2>
+                <span class="badge @NotePriorityDisplay.GetBadgeClass(note.Priority) flex-shrink-0">
+                    @NotePriorityDisplay.GetLabel(note.Priority)
+                </span>
+            </div>
+
+            @if (note.IsPinned)
+            {
+                <div class="mb-2">
+                    <span class="badge text-bg-warning">Fixada</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
+            {
+                <p class="card-text text-body-secondary small mb-2 flex-grow-1">@note.DescriptionPreview</p>
+            }
+            else
+            {
+                <p class="card-text text-body-secondary small fst-italic mb-2 flex-grow-1">Sem descrição.</p>
+            }
+
+            @if (note.Categories.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    @foreach (var category in note.Categories)
+                    {
+                        <span class="badge vk-chip">@category.Title</span>
+                    }
+                </div>
+            }
+
+            <div class="small text-secondary mt-auto">
+                Atualizada em @note.UpdatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+            </div>
+        </div>
+
+        <div class="card-footer bg-transparent border-top-0 px-3 pt-0 pb-3 position-relative note-card-actions">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <a asp-action="Edit" asp-route-id="@note.Id" class="btn btn-outline-primary btn-sm">Editar</a>
+
+                <div class="dropdown d-inline">
+                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                            type="button"
+                            id="@paletteMenuId"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false"
+                            title="Alterar cor e fundo">
+                        Cor
+                    </button>
+                    <div class="dropdown-menu p-3 shadow-sm" aria-labelledby="@paletteMenuId">
+                        <div class="small fw-semibold text-muted mb-2">Cor da nota</div>
+                        <form asp-action="UpdateAppearance" asp-route-id="@note.Id" method="post" class="d-flex flex-wrap gap-2 mb-3">
+                            <input type="hidden" name="backgroundPattern" value="@note.BackgroundPattern" />
+                            <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                            @foreach (var color in Enum.GetValues<NoteColor>())
+                            {
+                                var colorLabel = NoteAppearanceDisplay.GetColorLabel(color);
+                                var colorClass = NoteAppearanceDisplay.GetColorClass(color);
+                                var isActiveColor = note.Color == color;
+                                <button type="submit"
+                                        name="color"
+                                        value="@color"
+                                        class="vk-card-swatch-btn @colorClass @(isActiveColor ? "active" : "")"
+                                        title="@colorLabel"
+                                        aria-label="Definir cor @colorLabel"
+                                        aria-pressed="@(isActiveColor ? "true" : "false")"></button>
+                            }
+                        </form>
+                        <div class="small fw-semibold text-muted mb-2">Padrão de fundo</div>
+                        <form asp-action="UpdateAppearance" asp-route-id="@note.Id" method="post" class="d-flex flex-wrap gap-1">
+                            <input type="hidden" name="color" value="@note.Color" />
+                            <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                            @foreach (var pattern in Enum.GetValues<NoteBackgroundPattern>())
+                            {
+                                var patternLabel = NoteAppearanceDisplay.GetPatternLabel(pattern);
+                                var isActivePattern = note.BackgroundPattern == pattern;
+                                <button type="submit"
+                                        name="backgroundPattern"
+                                        value="@pattern"
+                                        class="btn btn-sm @(isActivePattern ? "btn-primary" : "btn-outline-secondary")"
+                                        aria-pressed="@(isActivePattern ? "true" : "false")">
+                                    @patternLabel
+                                </button>
+                            }
+                        </form>
+                    </div>
+                </div>
+
+                @if (!Model.IsArchivedView)
+                {
+                    @if (note.IsPinned)
+                    {
+                        <form asp-action="Unpin" asp-route-id="@note.Id" method="post" class="d-inline">
+                            <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                            <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-action="Pin" asp-route-id="@note.Id" method="post" class="d-inline">
+                            <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                        </form>
+                    }
+
+                    <form asp-action="Archive" asp-route-id="@note.Id" method="post" class="d-inline">
+                        <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-action="Unarchive" asp-route-id="@note.Id" method="post" class="d-inline">
+                        <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                        <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
+                    </form>
+                }
+
+                <form asp-action="MoveToTrash" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
+                    <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Lixeira</button>
+                </form>
+            </div>
+        </div>
+    </article>
+</div>

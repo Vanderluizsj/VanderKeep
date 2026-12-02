@@ -85,6 +85,8 @@ public sealed class NotesController : Controller
             Title = note.Title,
             Description = note.Description,
             Priority = note.Priority,
+            Color = note.Color,
+            BackgroundPattern = note.BackgroundPattern,
             IsPinned = note.IsPinned,
             IsArchived = note.IsArchived,
             CreatedAtUtc = note.CreatedAtUtc,
@@ -94,12 +96,19 @@ public sealed class NotesController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(Guid? categoryId = null, CancellationToken cancellationToken = default)
     {
         var categories = await LoadAvailableCategoriesAsync(cancellationToken);
+        var preselectedCategories = categoryId.HasValue && categories.Any(c => c.Id == categoryId.Value)
+            ? new List<Guid> { categoryId.Value }
+            : new List<Guid>();
+
         return View(new CreateNoteViewModel
         {
             Priority = NotePriority.Medium,
+            Color = NoteColor.Default,
+            BackgroundPattern = NoteBackgroundPattern.None,
+            SelectedCategoryIds = preselectedCategories,
             AvailableCategories = categories
         });
     }
@@ -114,7 +123,13 @@ public sealed class NotesController : Controller
         }
 
         var result = await _noteService.CreateAsync(
-            new CreateNoteRequest(model.Title, model.Description, model.Priority, model.SelectedCategoryIds),
+            new CreateNoteRequest(
+                model.Title,
+                model.Description,
+                model.Priority,
+                model.SelectedCategoryIds,
+                model.Color,
+                model.BackgroundPattern),
             cancellationToken);
 
         if (result.IsFailure)
@@ -152,6 +167,8 @@ public sealed class NotesController : Controller
             Title = note.Title,
             Description = note.Description,
             Priority = note.Priority,
+            Color = note.Color,
+            BackgroundPattern = note.BackgroundPattern,
             SelectedCategoryIds = note.Categories.Select(c => c.Id).ToList(),
             AvailableCategories = categories
         });
@@ -177,7 +194,14 @@ public sealed class NotesController : Controller
         }
 
         var result = await _noteService.UpdateAsync(
-            new UpdateNoteRequest(id, model.Title, model.Description, model.Priority, model.SelectedCategoryIds),
+            new UpdateNoteRequest(
+                id,
+                model.Title,
+                model.Description,
+                model.Priority,
+                model.SelectedCategoryIds,
+                model.Color,
+                model.BackgroundPattern),
             cancellationToken);
 
         if (result.IsFailure)
@@ -195,6 +219,36 @@ public sealed class NotesController : Controller
         _logger.LogInformation("Note updated. NoteId: {NoteId}", id);
         TempData["SuccessMessage"] = "Nota atualizada com sucesso.";
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> UpdateAppearance(
+        Guid id,
+        NoteColor? color,
+        NoteBackgroundPattern? backgroundPattern,
+        string? returnUrl = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid || !color.HasValue || !backgroundPattern.HasValue)
+        {
+            TempData["WarningMessage"] = "Aparência informada é inválida.";
+            return RedirectToLocalOrNotes(returnUrl);
+        }
+
+        var result = await _noteService.UpdateAppearanceAsync(id, color.Value, backgroundPattern.Value, cancellationToken);
+        if (result.IsFailure)
+        {
+            if (result.ErrorType == ErrorType.Validation)
+            {
+                TempData["WarningMessage"] = result.Error;
+                return RedirectToLocalOrNotes(returnUrl);
+            }
+
+            return MapFailure(result);
+        }
+
+        TempData["SuccessMessage"] = "Aparência da nota atualizada.";
+        return RedirectToLocalOrNotes(returnUrl);
     }
 
     [HttpPost]

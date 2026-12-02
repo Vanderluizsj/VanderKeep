@@ -217,6 +217,73 @@ public sealed class NoteServiceTests
         Assert.Equal(trashed.Id, trashItem.Id);
     }
 
+    [Fact]
+    public async Task CreateUpdateAndUpdateAppearance_ShouldPersistAndValidateColorAndPattern()
+    {
+        var userId = Guid.CreateVersion7();
+        var (service, noteRepo, _, uow) = CreateSut(userId);
+
+        var invalidCreate = await service.CreateAsync(new CreateNoteRequest(
+            "Nota",
+            null,
+            NotePriority.Medium,
+            null,
+            (NoteColor)999,
+            NoteBackgroundPattern.None));
+        Assert.True(invalidCreate.IsFailure);
+        Assert.Equal(ErrorType.Validation, invalidCreate.ErrorType);
+
+        var created = await service.CreateAsync(new CreateNoteRequest(
+            "Nota Estilizada",
+            "Conteúdo",
+            NotePriority.High,
+            null,
+            NoteColor.Sand,
+            NoteBackgroundPattern.Grid));
+        Assert.True(created.IsSuccess);
+
+        var note = Assert.Single(noteRepo.Notes);
+        Assert.Equal(NoteColor.Sand, note.Color);
+        Assert.Equal(NoteBackgroundPattern.Grid, note.BackgroundPattern);
+
+        var appearanceInvalid = await service.UpdateAppearanceAsync(note.Id, NoteColor.Default, (NoteBackgroundPattern)999);
+        Assert.True(appearanceInvalid.IsFailure);
+        Assert.Equal(ErrorType.Validation, appearanceInvalid.ErrorType);
+
+        var appearanceNotFound = await service.UpdateAppearanceAsync(Guid.CreateVersion7(), NoteColor.Lavender, NoteBackgroundPattern.Waves);
+        Assert.True(appearanceNotFound.IsFailure);
+        Assert.Equal(ErrorType.NotFound, appearanceNotFound.ErrorType);
+
+        var appearanceOk = await service.UpdateAppearanceAsync(note.Id, NoteColor.Lavender, NoteBackgroundPattern.Waves);
+        Assert.True(appearanceOk.IsSuccess);
+        Assert.Equal(NoteColor.Lavender, note.Color);
+        Assert.Equal(NoteBackgroundPattern.Waves, note.BackgroundPattern);
+
+        var invalidUpdate = await service.UpdateAsync(new UpdateNoteRequest(
+            note.Id,
+            "Nota Estilizada",
+            "Conteúdo",
+            NotePriority.High,
+            null,
+            (NoteColor)999,
+            NoteBackgroundPattern.None));
+        Assert.True(invalidUpdate.IsFailure);
+        Assert.Equal(ErrorType.Validation, invalidUpdate.ErrorType);
+
+        var updateOk = await service.UpdateAsync(new UpdateNoteRequest(
+            note.Id,
+            "Nota Atualizada",
+            "Novo conteúdo",
+            NotePriority.Low,
+            null,
+            NoteColor.Coral,
+            NoteBackgroundPattern.Lines));
+        Assert.True(updateOk.IsSuccess);
+        Assert.Equal(NoteColor.Coral, note.Color);
+        Assert.Equal(NoteBackgroundPattern.Lines, note.BackgroundPattern);
+        Assert.Equal(3, uow.SaveCalls);
+    }
+
     private static (NoteService Service, FakeNoteRepository NoteRepo, FakeCategoryRepository CategoryRepo, FakeUnitOfWork Uow)
         CreateSut(Guid? userId)
     {

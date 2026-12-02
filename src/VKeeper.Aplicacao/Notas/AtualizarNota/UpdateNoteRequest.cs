@@ -7,4 +7,6 @@ public sealed record UpdateNoteRequest(
     string Title,
     string? Description,
     NotePriority Priority,
-    IReadOnlyCollection<Guid>? CategoryIds);
+    IReadOnlyCollection<Guid>? CategoryIds,
+    NoteColor Color = NoteColor.Default,
+    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None);

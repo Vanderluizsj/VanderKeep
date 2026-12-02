@@ -6,6 +6,7 @@ using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
 using VKeeper.Aplicacao.Notas.ObterNota;
 using VKeeper.Dominio.Entidades;
+using VKeeper.Dominio.Enums;
 using VKeeper.Dominio.Interfaces;
 
 namespace VKeeper.Aplicacao.Notas;
@@ -81,7 +82,9 @@ public sealed class NoteService : INoteService
                 n.IsArchived,
                 n.CreatedAtUtc,
                 n.UpdatedAtUtc,
-                MapCategories(n)))
+                MapCategories(n),
+                n.Color,
+                n.BackgroundPattern))
             .ToArray();
 
         return Result<PagedResult<NoteListItemDto>>.Success(
@@ -154,7 +157,9 @@ public sealed class NoteService : INoteService
             note.IsArchived,
             note.CreatedAtUtc,
             note.UpdatedAtUtc,
-            MapCategories(note)));
+            MapCategories(note),
+            note.Color,
+            note.BackgroundPattern));
     }
 
     public async Task<Result<TrashNoteItemDto>> GetTrashItemByIdAsync(
@@ -209,7 +214,14 @@ public sealed class NoteService : INoteService
         }
 
         var now = _dateTimeProvider.UtcNow;
-        var note = new Note(userId, request.Title, request.Description, request.Priority, now);
+        var note = new Note(
+            userId,
+            request.Title,
+            request.Description,
+            request.Priority,
+            now,
+            request.Color,
+            request.BackgroundPattern);
 
         if (categoryIds.Length > 0)
         {
@@ -263,9 +275,54 @@ public sealed class NoteService : INoteService
 
         var now = _dateTimeProvider.UtcNow;
         note.UpdateDetails(request.Title, request.Description, request.Priority, now);
+        note.UpdateAppearance(request.Color, request.BackgroundPattern, now);
         note.UpdateCategories(categoryIds, now);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        return Result.Success();
+    }
+
+    public async Task<Result> UpdateAppearanceAsync(
+        Guid id,
+        NoteColor color,
+        NoteBackgroundPattern backgroundPattern,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Result.Forbidden(UnauthenticatedMessage);
+        }
+
+        if (id == Guid.Empty)
+        {
+            return Result.NotFound(NoteNotFoundMessage);
+        }
+
+        if (!Enum.IsDefined(color))
+        {
+            return Result.ValidationFailure(new[] { "Selecione uma cor válida." });
+        }
+
+        if (!Enum.IsDefined(backgroundPattern))
+        {
+            return Result.ValidationFailure(new[] { "Selecione um padrão de fundo válido." });
+        }
+
+        var note = await _noteRepository.GetByIdAsync(
+            id,
+            userId,
+            includeCategories: false,
+            includeDeleted: false,
+            asNoTracking: false,
+            cancellationToken: cancellationToken);
+
+        if (note is null)
+        {
+            return Result.NotFound(NoteNotFoundMessage);
+        }
+
+        note.UpdateAppearance(color, backgroundPattern, _dateTimeProvider.UtcNow);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 
@@ -544,7 +601,9 @@ public sealed class NoteService : INoteService
             note.Priority,
             note.DeletedAtUtc ?? note.UpdatedAtUtc,
             note.UpdatedAtUtc,
-            MapCategories(note));
+            MapCategories(note),
+            note.Color,
+            note.BackgroundPattern);
     }
 
     private static int ResolveEffectivePage(int requestedPage, int pageSize, int totalCount)

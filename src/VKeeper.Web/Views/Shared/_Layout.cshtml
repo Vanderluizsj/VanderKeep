@@ -1,7 +1,15 @@
 @using VKeeper.Aplicacao.Comum
 @{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var isArchivedPage = currentController == "Notes" && currentAction == "Archived";
+    var isNotesListPage = currentController == "Notes" && (currentAction == "Index" || currentAction == "Archived");
+    var searchAction = isArchivedPage ? "Archived" : "Index";
+    var currentSearchTerm = isNotesListPage ? Context.Request.Query["searchTerm"].ToString() : string.Empty;
+    var currentCategoryId = isNotesListPage ? Context.Request.Query["categoryId"].ToString() : string.Empty;
+    var currentPriority = isNotesListPage ? Context.Request.Query["priority"].ToString() : string.Empty;
+    var currentSortBy = isNotesListPage ? Context.Request.Query["sortBy"].ToString() : string.Empty;
 }
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -12,100 +20,173 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body class="d-flex flex-column min-vh-100 bg-light">
-    <header>
-        <nav class="navbar navbar-expand-md navbar-dark bg-dark shadow-sm mb-4">
-            <div class="container">
-                <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">VKeeper</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
-                        aria-controls="mainNavbar" aria-expanded="false" aria-label="Alternar navegação">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="mainNavbar">
-                    <ul class="navbar-nav me-auto">
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            var isNotesActive = currentController == "Notes" && currentAction != "Archived";
-                            var isArchivedActive = currentController == "Notes" && currentAction == "Archived";
-                            var isTrashActive = currentController == "Trash";
-                            var isCategoriesActive = currentController == "Categories";
+<body class="d-flex flex-column min-vh-100 @(isAuthenticated ? "vk-app-body" : "bg-light")">
+    @if (isAuthenticated)
+    {
+        var isChangePasswordActive = currentController == "Account" && currentAction == "ChangePassword";
+        var displayName = User.FindFirst(CustomClaimTypes.DisplayName)?.Value
+            ?? User.Identity?.Name
+            ?? "Conta";
+        var sidebarContent = await Component.InvokeAsync("Sidebar");
 
-                            <li class="nav-item">
-                                <a class="nav-link @(isNotesActive ? "active" : "")"
-                                   aria-current="@(isNotesActive ? "page" : null)"
-                                   asp-controller="Notes" asp-action="Index">Notas</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link @(isArchivedActive ? "active" : "")"
-                                   aria-current="@(isArchivedActive ? "page" : null)"
-                                   asp-controller="Notes" asp-action="Archived">Arquivadas</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link @(isTrashActive ? "active" : "")"
-                                   aria-current="@(isTrashActive ? "page" : null)"
-                                   asp-controller="Trash" asp-action="Index">Lixeira</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link @(isCategoriesActive ? "active" : "")"
-                                   aria-current="@(isCategoriesActive ? "page" : null)"
-                                   asp-controller="Categories" asp-action="Index">Categorias</a>
-                            </li>
-                        }
-                        else
+        <header class="vk-topbar sticky-top bg-dark text-white shadow-sm">
+            <div class="container-fluid px-2 px-md-3 h-100 d-flex align-items-center gap-2 gap-md-3">
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button type="button"
+                            class="btn btn-outline-light btn-sm vk-icon-btn border-0 d-none d-lg-inline-flex"
+                            data-vkeeper-sidebar-toggle
+                            aria-controls="desktopSidebar"
+                            aria-expanded="true"
+                            aria-label="Recolher ou expandir menu lateral"
+                            title="Alternar menu lateral">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-light btn-sm vk-icon-btn border-0 d-inline-flex d-lg-none"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#mobileSidebar"
+                            aria-controls="mobileSidebar"
+                            aria-label="Abrir menu lateral">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+
+                    <a class="vk-brand text-decoration-none d-flex align-items-center gap-2" asp-controller="Notes" asp-action="Index">
+                        <span class="vk-brand-badge" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.75 10.69c.68.54 1.13 1.35 1.25 2.31h5c.12-.96.57-1.77 1.25-2.31A6 6 0 0 0 12 3Z" />
+                            </svg>
+                        </span>
+                        <span class="fw-semibold text-white fs-5">VKeeper</span>
+                    </a>
+                </div>
+
+                <form asp-controller="Notes" asp-action="@searchAction" method="get" class="vk-search-form flex-grow-1" role="search">
+                    @if (!string.IsNullOrWhiteSpace(currentCategoryId))
+                    {
+                        <input type="hidden" name="categoryId" value="@currentCategoryId" />
+                    }
+                    @if (!string.IsNullOrWhiteSpace(currentPriority))
+                    {
+                        <input type="hidden" name="priority" value="@currentPriority" />
+                    }
+                    @if (!string.IsNullOrWhiteSpace(currentSortBy))
+                    {
+                        <input type="hidden" name="sortBy" value="@currentSortBy" />
+                    }
+                    <div class="vk-search-box d-flex align-items-center">
+                        <button type="submit" class="btn btn-link vk-search-icon p-0 px-2" aria-label="Pesquisar">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7" />
+                                <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+                            </svg>
+                        </button>
+                        <input type="search"
+                               name="searchTerm"
+                               value="@currentSearchTerm"
+                               class="form-control vk-search-input border-0 bg-transparent shadow-none py-1 px-1"
+                               placeholder="@(isArchivedPage ? "Pesquisar notas arquivadas..." : "Pesquisar notas...")"
+                               aria-label="Pesquisar notas" />
+                        @if (!string.IsNullOrWhiteSpace(currentSearchTerm))
                         {
-                            var isHomeActive = currentController == "Home";
+                            <a asp-controller="Notes"
+                               asp-action="@searchAction"
+                               asp-route-categoryId="@(string.IsNullOrWhiteSpace(currentCategoryId) ? null : currentCategoryId)"
+                               asp-route-priority="@(string.IsNullOrWhiteSpace(currentPriority) ? null : currentPriority)"
+                               asp-route-sortBy="@(string.IsNullOrWhiteSpace(currentSortBy) ? null : currentSortBy)"
+                               class="btn btn-link vk-search-icon text-decoration-none p-0 px-2"
+                               aria-label="Limpar pesquisa"
+                               title="Limpar pesquisa">&times;</a>
+                        }
+                    </div>
+                </form>
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span class="text-light small d-none d-xl-inline">Olá, <strong>@displayName</strong></span>
+                    <a class="nav-link text-light small px-2 @(isChangePasswordActive ? "fw-semibold text-white text-decoration-underline" : "opacity-75")"
+                       aria-current="@(isChangePasswordActive ? "page" : null)"
+                       asp-controller="Account" asp-action="ChangePassword">Alterar senha</a>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-outline-light btn-sm">Sair</button>
+                    </form>
+                </div>
+            </div>
+        </header>
+
+        <div class="vk-shell flex-grow-1 d-flex">
+            <aside class="vk-sidebar d-none d-lg-block border-end bg-white" id="desktopSidebar">
+                @sidebarContent
+            </aside>
+
+            <div class="offcanvas offcanvas-start vk-mobile-sidebar" tabindex="-1" id="mobileSidebar" aria-labelledby="mobileSidebarLabel">
+                <div class="offcanvas-header border-bottom py-3">
+                    <h2 class="offcanvas-title h6 fw-bold mb-0" id="mobileSidebarLabel">VKeeper</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
+                </div>
+                <div class="offcanvas-body p-0">
+                    <div class="px-3 pt-3 pb-1 small text-muted">
+                        Olá, <strong class="text-dark">@displayName</strong>
+                    </div>
+                    @sidebarContent
+                </div>
+            </div>
+
+            <div class="vk-main flex-grow-1 min-w-0">
+                <div class="container-fluid px-3 px-md-4 py-3">
+                    <partial name="_Alerts" />
+                    <main role="main" class="pb-4">
+                        @RenderBody()
+                    </main>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        var isHomeActive = currentController == "Home";
+        <header>
+            <nav class="navbar navbar-expand-md navbar-dark bg-dark shadow-sm mb-4">
+                <div class="container">
+                    <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">VKeeper</a>
+                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
+                            aria-controls="mainNavbar" aria-expanded="false" aria-label="Alternar navegação">
+                        <span class="navbar-toggler-icon"></span>
+                    </button>
+                    <div class="collapse navbar-collapse" id="mainNavbar">
+                        <ul class="navbar-nav me-auto">
                             <li class="nav-item">
                                 <a class="nav-link @(isHomeActive ? "active" : "")"
                                    aria-current="@(isHomeActive ? "page" : null)"
                                    asp-controller="Home" asp-action="Index">Início</a>
                             </li>
-                        }
-                    </ul>
-                    <ul class="navbar-nav ms-auto align-items-md-center gap-md-2">
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            var isChangePasswordActive = currentController == "Account" && currentAction == "ChangePassword";
-                            var displayName = User.FindFirst(CustomClaimTypes.DisplayName)?.Value
-                                ?? User.Identity.Name
-                                ?? "Conta";
-                            <li class="nav-item">
-                                <span class="navbar-text text-light small me-md-2">Olá, <strong>@displayName</strong></span>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link @(isChangePasswordActive ? "active" : "")"
-                                   aria-current="@(isChangePasswordActive ? "page" : null)"
-                                   asp-controller="Account" asp-action="ChangePassword">Alterar senha</a>
-                            </li>
-                            <li class="nav-item">
-                                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                    <button type="submit" class="btn btn-outline-light btn-sm">Sair</button>
-                                </form>
-                            </li>
-                        }
-                        else
-                        {
+                        </ul>
+                        <ul class="navbar-nav ms-auto align-items-md-center gap-md-2">
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Account" asp-action="Login">Entrar</a>
                             </li>
                             <li class="nav-item">
                                 <a class="btn btn-primary btn-sm" asp-controller="Account" asp-action="Register">Criar minha conta</a>
                             </li>
-                        }
-                    </ul>
+                        </ul>
+                    </div>
                 </div>
-            </div>
-        </nav>
-    </header>
+            </nav>
+        </header>
 
-    <div class="container flex-grow-1">
-        <partial name="_Alerts" />
-        <main role="main" class="pb-4">
-            @RenderBody()
-        </main>
-    </div>
+        <div class="container flex-grow-1">
+            <partial name="_Alerts" />
+            <main role="main" class="pb-4">
+                @RenderBody()
+            </main>
+        </div>
+    }
 
-    <footer class="border-top bg-white py-3 mt-auto text-muted">
-        <div class="container small d-flex justify-content-between flex-wrap gap-2">
+    <footer class="border-top bg-white py-2 mt-auto text-muted">
+        <div class="@(isAuthenticated ? "container-fluid px-3 px-md-4" : "container") small d-flex justify-content-between flex-wrap gap-2">
             <span>&copy; @DateTime.UtcNow.Year - VKeeper</span>
             <span>Gerenciamento de anotações pessoais</span>
         </div>
