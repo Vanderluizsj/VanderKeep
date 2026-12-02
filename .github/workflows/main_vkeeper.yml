@@ -200,17 +200,27 @@ jobs:
         run: |
           APP_NAME="${AZURE_WEBAPP_NAME:-vkeeper}"
           RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-}"
-          ALLOWED_HOSTS="${AZURE_ALLOWED_HOSTS:-${APP_NAME}.azurewebsites.net}"
-          PUBLIC_BASE_URL="${EMAIL_PUBLIC_BASE_URL:-https://${APP_NAME}.azurewebsites.net}"
 
           if [ -z "$RESOURCE_GROUP" ]; then
-            RESOURCE_GROUP=$(az webapp list --query "[?name=='${APP_NAME}'].resourceGroup | [0]" -o tsv)
+            RESOURCE_GROUP=$(az webapp list --query "[?name=='${APP_NAME}'].resourceGroup | [0]" -o tsv | tr -d '\r')
           fi
 
           if [ -z "$RESOURCE_GROUP" ]; then
             echo "::error::Não foi possível identificar o Resource Group do Web App '${APP_NAME}'."
             exit 1
           fi
+
+          DEFAULT_HOSTNAME=$(az webapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "defaultHostName" -o tsv | tr -d '\r')
+
+          if [ -z "$DEFAULT_HOSTNAME" ] && { [ -z "$AZURE_ALLOWED_HOSTS" ] || [ -z "$EMAIL_PUBLIC_BASE_URL" ]; }; then
+            echo "::error::Não foi possível identificar o defaultHostName do Web App '${APP_NAME}'."
+            exit 1
+          fi
+
+          ALLOWED_HOSTS="${AZURE_ALLOWED_HOSTS:-${DEFAULT_HOSTNAME}}"
+          PUBLIC_BASE_URL="${EMAIL_PUBLIC_BASE_URL:-https://${DEFAULT_HOSTNAME}}"
+
+          echo "Configurando AllowedHosts=${ALLOWED_HOSTS} e Email__PublicBaseUrl=${PUBLIC_BASE_URL}"
 
           az webapp config appsettings set \
             --name "$APP_NAME" \
