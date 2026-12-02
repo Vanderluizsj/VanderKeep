@@ -70,7 +70,8 @@ public sealed class SmtpEmailService : IEmailService
 
         if (!string.IsNullOrWhiteSpace(_settings.Username))
         {
-            await client.AuthenticateAsync(_settings.Username.Trim(), _settings.Password, cancellationToken);
+            var password = _settings.Password.Trim('\r', '\n');
+            await client.AuthenticateAsync(_settings.Username.Trim(), password, cancellationToken);
         }
 
         await client.SendAsync(new SmtpSendRequest(message), cancellationToken);

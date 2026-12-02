@@ -273,7 +273,14 @@ public sealed class AccountIntegrationTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("/Account/ForgotPassword", html);
+        Assert.Contains("data-vkeeper-forgot-link", html);
         Assert.Contains("Esqueci minha senha", html);
+
+        var forgotResponse = await client.GetAsync("/Account/ForgotPassword");
+        var forgotHtml = await forgotResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, forgotResponse.StatusCode);
+        Assert.Contains("data-vkeeper-forgot-email", forgotHtml);
+        Assert.Contains("prefilledEmailNotice", forgotHtml);
     }
 
     [Fact]
@@ -305,7 +312,16 @@ public sealed class AccountIntegrationTests
         var confirmationResponse = await client.GetAsync("/Account/ForgotPasswordConfirmation");
         var confirmationHtml = await confirmationResponse.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, confirmationResponse.StatusCode);
-        Assert.Contains("Se existir uma conta cadastrada", confirmationHtml);
+        Assert.Contains("Se existir uma conta cadastrada com o e-mail", confirmationHtml);
+        Assert.Contains("tes*****@vkeeper.local", confirmationHtml);
+        Assert.DoesNotContain(unknownEmail, confirmationHtml);
+
+        // Direct GET without TempData falls back to the generic neutral text.
+        using var directClient = CreateClientNoRedirect();
+        var directConfirmation = await directClient.GetAsync("/Account/ForgotPasswordConfirmation");
+        var directHtml = await directConfirmation.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, directConfirmation.StatusCode);
+        Assert.Contains("Se existir uma conta cadastrada com o e-mail informado", directHtml);
     }
 
     [Fact]

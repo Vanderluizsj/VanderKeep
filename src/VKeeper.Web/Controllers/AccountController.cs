@@ -271,6 +271,7 @@ public sealed class AccountController : Controller
             _logger.LogInformation("Password reset requested for unregistered account.");
         }
 
+        TempData["MaskedResetEmail"] = EmailMasker.Mask(email);
         return RedirectToAction(nameof(ForgotPasswordConfirmation));
     }
 
@@ -278,6 +279,7 @@ public sealed class AccountController : Controller
     [AllowAnonymous]
     public IActionResult ForgotPasswordConfirmation()
     {
+        ViewData["MaskedResetEmail"] = TempData["MaskedResetEmail"] as string;
         return View();
     }
 

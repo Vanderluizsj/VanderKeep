@@ -7,7 +7,7 @@
 ## Status geral
 
 - **Status do MVP:** **Todas as fases do MVP (Fases 0 a 6) concluídas e aprovadas em auditoria técnica independente!**
-- **Build e Testes (Release):** **0 avisos, 0 erros** — **149/149 testes aprovados** (`72` unitários + `77` de integração contra SQL Server real `VKeeperDb_Test`).
+- **Build e Testes (Release):** **0 avisos, 0 erros** — **162/162 testes aprovados** (`72` unitários + `90` de integração contra SQL Server real `VKeeperDb_Test`).
 - **Repositório remoto:** `origin` configurado em `https://github.com/Vanderluizsj/VanderKeep.git` com pipeline unificado CI/CD em `.github/workflows/main_vkeeper.yml` (Azure App Service `vkeeper` + Azure SQL via OIDC e EF Core Migration Bundle — `ADR-15` aprovada).
 
 ---
@@ -50,10 +50,10 @@
 ## Evoluções pós-MVP
 
 ### Melhoria de UX #1 — Recuperação de senha ("Esqueci minha senha") (Concluída em 2026-12-02)
-- Fluxo completo MVC (PRG) em `AccountController` (`ForgotPassword`, `ForgotPasswordConfirmation`, `ResetPassword`) com link direto na tela `Login`.
-- Segurança OWASP: anti-enumeração de contas, link com `userId` + token `Base64Url` (sem e-mail na URL), `Email:PublicBaseUrl` + `AllowedHosts` no deploy contra *Password Reset Poisoning*, rate limiting nativo por IP (`ForgotPasswordPolicy`: 5 req/min), validade reduzida para 1 hora (`DataProtectionTokenProviderOptions`), `Cache-Control: no-store` e `Referrer-Policy: no-referrer` em `ResetPassword`, limpeza automática de *lockout* exclusivamente após redefinição bem-sucedida e tradução de `InvalidToken` em `IdentityErrorTranslator`.
-- Infraestrutura de e-mail (`ADR-20`): contrato `IEmailService` em `VKeeper.Aplicacao.Comum`, implementação `SmtpEmailService` com `MailKit 5.0.0` em `VKeeper.Infraestrutura` (HTML + texto plano escapados, sanitização CRLF, validação de URI `http`/`https` e `FromAddress`), fallback automático para log restrito ao ambiente `Development` e suporte validado a secrets `EMAIL_*` no pipeline `.github/workflows/main_vkeeper.yml`.
-- Cobertura automatizada (`149/149` testes aprovados em Release): `FakeEmailService`, `SmtpEmailServiceTests` (em `Infraestrutura/`), `IdentityErrorTranslatorTests` (`InvalidToken`) e testes ponta a ponta + segurança em `AccountIntegrationTests`.
+- Fluxo completo MVC (PRG) em `AccountController` (`ForgotPassword`, `ForgotPasswordConfirmation`, `ResetPassword`) com link direto na tela `Login`, pré-preenchimento progressivo do e-mail digitado no Login via `sessionStorage` (sem PII em query string) e exibição do e-mail mascarado (`EmailMasker`, ex.: `van*****@gmail.com`) na confirmação.
+- Segurança OWASP: anti-enumeração de contas, link com `userId` + token `Base64Url` (sem e-mail na URL), `Email:PublicBaseUrl` + `AllowedHosts` via `defaultHostName` real da Azure contra *Password Reset Poisoning*, rate limiting nativo por IP (`ForgotPasswordPolicy`: 5 req/min), validade reduzida para 1 hora (`DataProtectionTokenProviderOptions`), `Cache-Control: no-store` e `Referrer-Policy: no-referrer` em `ResetPassword`, limpeza automática de *lockout* exclusivamente após redefinição bem-sucedida e tradução de `InvalidToken` em `IdentityErrorTranslator`.
+- Infraestrutura de e-mail e observabilidade (`ADR-20`): contrato `IEmailService` em `VKeeper.Aplicacao.Comum`, implementação `SmtpEmailService` com `MailKit 5.0.0` em `VKeeper.Infraestrutura` (HTML + texto plano escapados, sanitização CRLF, validação de URI `http`/`https` e `FromAddress`), fallback automático para log restrito ao ambiente `Development`, `AddAzureWebAppDiagnostics()` para Fluxo de Logs no Azure App Service Windows e suporte validado a secrets `EMAIL_*` no pipeline `.github/workflows/main_vkeeper.yml`.
+- Cobertura automatizada: `FakeEmailService`, `SmtpEmailServiceTests` (em `Infraestrutura/`), `EmailMaskerTests`, `IdentityErrorTranslatorTests` (`InvalidToken`) e testes ponta a ponta + segurança em `AccountIntegrationTests`.
 
 ---
 

@@ -373,7 +373,7 @@ erDiagram
 | **ADR-17** | Inclusão de Lixeira (*soft delete*, restauração e exclusão permanente) no MVP com máquina de estados explícita (`IsDeleted`, `DeletedAtUtc`) | `Aprovada` |
 | **ADR-18** | Rebrand completo da marca e da solução de `VanderKeep` para `VKeeper` (`VKeeper.sln`, projetos/namespaces `VKeeper.*`, `VKeeperDbContext`, banco `VKeeperDb`) | `Aprovada` |
 | **ADR-19** | Connection string local de desenvolvimento em `appsettings.Development.json` (ignorado no `.gitignore` com `appsettings.Development.Example.json` versionado) e segredos de produção via GitHub Actions Secrets | `Aprovada` |
-| **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` contra Host Header Injection, rate limiting por IP, anti-enumeração, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso) e envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito ao ambiente `Development` | `Aprovada` |
+| **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` via `defaultHostName` contra Host Header Injection, rate limiting por IP, anti-enumeração, pré-preenchimento do e-mail via `sessionStorage` + mascaramento `EmailMasker` na confirmação, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso), envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito a `Development` e diagnóstico de logs Azure (`AddAzureWebAppDiagnostics`) | `Aprovada` |
 
 ---
 
