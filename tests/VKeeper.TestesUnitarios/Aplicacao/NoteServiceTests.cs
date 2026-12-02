@@ -386,6 +386,87 @@ public sealed class NoteServiceTests
         Assert.Equal(14, noteRepo.Notes.Select(n => n.SortOrder).Distinct().Count());
     }
 
+    [Fact]
+    public async Task ChecklistLifecycle_CreateUpdateToggleAndValidation_ShouldWorkCorrectly()
+    {
+        var userId = Guid.CreateVersion7();
+        var (service, noteRepo, _, _) = CreateSut(userId);
+
+        // Validation: item text exceeding 250 chars rejected only when Type == Checklist; null items ignored safely.
+        var tooLongItem = new ChecklistItemInput(new string('a', NoteChecklistItem.MaxTextLength + 1));
+        var invalidCreate = await service.CreateAsync(new CreateNoteRequest(
+            "Lista",
+            null,
+            NotePriority.Medium,
+            null,
+            Type: NoteType.Checklist,
+            ChecklistItems: [tooLongItem]));
+        Assert.Equal(ErrorType.Validation, invalidCreate.ErrorType);
+
+        var textNoteIgnoringHiddenChecklist = await service.CreateAsync(new CreateNoteRequest(
+            "Nota Texto com Hidden Checklist",
+            "Descrição válida",
+            NotePriority.Medium,
+            null,
+            Type: NoteType.Text,
+            ChecklistItems: [tooLongItem, null!]));
+        Assert.True(textNoteIgnoringHiddenChecklist.IsSuccess);
+        noteRepo.Notes.Clear();
+
+        // Create checklist note (tolerating null/blank rows safely).
+        var created = await service.CreateAsync(new CreateNoteRequest(
+            "Compras",
+            new string('d', Note.MaxDescriptionLength + 10),
+            NotePriority.High,
+            null,
+            Type: NoteType.Checklist,
+            ChecklistItems: [null!, new ChecklistItemInput("   "), new ChecklistItemInput("Leite"), new ChecklistItemInput("Café", true)]));
+        Assert.True(created.IsSuccess);
+
+        var note = Assert.Single(noteRepo.Notes);
+        Assert.Equal(NoteType.Checklist, note.Type);
+        Assert.Null(note.Description);
+        Assert.Equal(2, note.ChecklistItems.Count);
+        var leite = note.ChecklistItems.Single(i => i.Text == "Leite");
+
+        // Toggle item works for owner; fails for unknown item or non-checklist note.
+        var toggleOk = await service.ToggleChecklistItemAsync(note.Id, leite.Id, true);
+        Assert.True(toggleOk.IsSuccess);
+        Assert.True(leite.IsChecked);
+
+        var toggleMissing = await service.ToggleChecklistItemAsync(note.Id, Guid.CreateVersion7(), false);
+        Assert.Equal(ErrorType.NotFound, toggleMissing.ErrorType);
+
+        var (anonService, _, _, _) = CreateSut(null);
+        Assert.Equal(ErrorType.Forbidden, (await anonService.ToggleChecklistItemAsync(note.Id, leite.Id, false)).ErrorType);
+
+        // Update checklist replaces items cleanly; converting to Text clears items and rejects toggle.
+        var updated = await service.UpdateAsync(new UpdateNoteRequest(
+            note.Id,
+            "Compras da semana",
+            null,
+            NotePriority.Medium,
+            null,
+            Type: NoteType.Checklist,
+            ChecklistItems: [new ChecklistItemInput("Arroz")]));
+        Assert.True(updated.IsSuccess);
+        Assert.Single(note.ChecklistItems);
+
+        var converted = await service.UpdateAsync(new UpdateNoteRequest(
+            note.Id,
+            "Texto agora",
+            "Descrição livre",
+            NotePriority.Medium,
+            null,
+            Type: NoteType.Text));
+        Assert.True(converted.IsSuccess);
+        Assert.Equal(NoteType.Text, note.Type);
+        Assert.Empty(note.ChecklistItems);
+
+        var toggleTextNote = await service.ToggleChecklistItemAsync(note.Id, leite.Id, true);
+        Assert.Equal(ErrorType.Validation, toggleTextNote.ErrorType);
+    }
+
     private static (NoteService Service, FakeNoteRepository NoteRepo, FakeCategoryRepository CategoryRepo, FakeUnitOfWork Uow)
         CreateSut(Guid? userId)
     {
@@ -437,6 +518,7 @@ public sealed class NoteServiceTests
             bool includeCategories = true,
             bool includeDeleted = false,
             bool asNoTracking = false,
+            bool includeChecklistItems = false,
             CancellationToken cancellationToken = default)
         {
             var note = Notes.FirstOrDefault(n =>

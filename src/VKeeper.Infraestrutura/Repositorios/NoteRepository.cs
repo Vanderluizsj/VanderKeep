@@ -21,6 +21,7 @@ public sealed class NoteRepository : INoteRepository
         bool includeCategories = true,
         bool includeDeleted = false,
         bool asNoTracking = false,
+        bool includeChecklistItems = false,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Note> query = _dbContext.Notes;
@@ -35,6 +36,16 @@ public sealed class NoteRepository : INoteRepository
             query = query
                 .Include(n => n.NoteCategories)
                 .ThenInclude(nc => nc.Category);
+        }
+
+        if (includeChecklistItems)
+        {
+            query = query.Include(n => n.ChecklistItems);
+        }
+
+        if (includeCategories && includeChecklistItems)
+        {
+            query = query.AsSplitQuery();
         }
 
         query = query.Where(n => n.Id == id && n.UserId == userId);
@@ -113,7 +124,8 @@ public sealed class NoteRepository : INoteRepository
             var term = filter.SearchTerm.Trim();
             query = query.Where(n =>
                 n.Title.Contains(term) ||
-                (n.Description != null && n.Description.Contains(term)));
+                (n.Description != null && n.Description.Contains(term)) ||
+                n.ChecklistItems.Any(ci => ci.Text.Contains(term)));
         }
 
         if (filter.CategoryId.HasValue)
@@ -144,6 +156,7 @@ public sealed class NoteRepository : INoteRepository
             .Take(pageSize)
             .Include(n => n.NoteCategories)
             .ThenInclude(nc => nc.Category)
+            .Include(n => n.ChecklistItems)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 

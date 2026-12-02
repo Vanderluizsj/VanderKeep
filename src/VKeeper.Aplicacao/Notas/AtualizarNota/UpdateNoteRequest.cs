@@ -1,3 +1,4 @@
+using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Dominio.Enums;
 
 namespace VKeeper.Aplicacao.Notas.AtualizarNota;
@@ -9,4 +10,6 @@ public sealed record UpdateNoteRequest(
     NotePriority Priority,
     IReadOnlyCollection<Guid>? CategoryIds,
     NoteColor Color = NoteColor.Default,
-    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None);
+    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None,
+    NoteType Type = NoteType.Text,
+    IReadOnlyList<ChecklistItemInput>? ChecklistItems = null);

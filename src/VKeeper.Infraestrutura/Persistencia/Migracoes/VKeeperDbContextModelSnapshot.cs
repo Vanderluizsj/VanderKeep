@@ -233,6 +233,11 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int>("Type")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -264,6 +269,39 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                         .HasDatabaseName("IX_NoteCategories_CategoryId_NoteId");
 
                     b.ToTable("NoteCategories", (string)null);
+                });
+
+            modelBuilder.Entity("VKeeper.Dominio.Entidades.NoteChecklistItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsChecked")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoteId", "SortOrder")
+                        .HasDatabaseName("IX_NoteChecklistItems_NoteId_SortOrder");
+
+                    b.ToTable("NoteChecklistItems", (string)null);
                 });
 
             modelBuilder.Entity("VKeeper.Infraestrutura.Identity.ApplicationUser", b =>
@@ -425,6 +463,15 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                     b.Navigation("Note");
                 });
 
+            modelBuilder.Entity("VKeeper.Dominio.Entidades.NoteChecklistItem", b =>
+                {
+                    b.HasOne("VKeeper.Dominio.Entidades.Note", null)
+                        .WithMany("ChecklistItems")
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VKeeper.Dominio.Entidades.Category", b =>
                 {
                     b.Navigation("NoteCategories");
@@ -432,6 +479,8 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
 
             modelBuilder.Entity("VKeeper.Dominio.Entidades.Note", b =>
                 {
+                    b.Navigation("ChecklistItems");
+
                     b.Navigation("NoteCategories");
                 });
 #pragma warning restore 612, 618

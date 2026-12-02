@@ -24,12 +24,22 @@
     @if (!Model.IsArchivedView)
     {
         <div class="vk-quick-note-wrap mx-auto mb-3">
-            <div class="card vk-quick-note-trigger bg-white shadow-sm px-3 py-2 d-flex flex-row align-items-center justify-content-between"
-                 role="button"
-                 tabindex="0"
-                 data-vkeeper-quick-open>
-                <span class="text-muted">Criar uma nota rápida...</span>
-                <span class="badge text-bg-primary">+ Nova nota</span>
+            <div class="card vk-quick-note-trigger bg-white shadow-sm px-3 py-2 d-flex flex-row align-items-center justify-content-between gap-2"
+                 data-vkeeper-quick-trigger-wrap>
+                <button type="button"
+                        class="btn btn-link text-decoration-none text-muted text-start flex-grow-1 p-0 shadow-none"
+                        data-vkeeper-quick-open>
+                    Criar uma nota rápida...
+                </button>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <a asp-action="Create"
+                       asp-route-type="@NoteType.Checklist"
+                       asp-route-categoryId="@Model.Filter.CategoryId"
+                       class="btn btn-outline-primary btn-sm py-0 px-2">Nova lista</a>
+                    <button type="button"
+                            class="btn btn-primary btn-sm py-0 px-2"
+                            data-vkeeper-quick-open>+ Nova nota</button>
+                </div>
             </div>
 
             <div class="card border shadow-sm d-none note-color-default note-pattern-none"
@@ -174,6 +184,7 @@
 
             @if (!Model.IsArchivedView)
             {
+                <a asp-action="Create" asp-route-type="@NoteType.Checklist" asp-route-categoryId="@Model.Filter.CategoryId" class="btn btn-outline-primary btn-sm">Nova lista</a>
                 <a asp-action="Create" asp-route-categoryId="@Model.Filter.CategoryId" class="btn btn-primary btn-sm">Nova nota</a>
             }
         </form>
@@ -209,13 +220,20 @@
     }
     else
     {
+        <form id="vkReorderAntiforgeryForm" method="post" class="d-none">
+            @Html.AntiForgeryToken()
+        </form>
+
         @if (showReorderControls)
         {
-            <form id="vkReorderAntiforgeryForm" method="post" class="d-none">
-                @Html.AntiForgeryToken()
-            </form>
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 small text-muted mb-2">
                 <span id="vkReorderHint">Arraste os cartões (ou use as setas na alça) para reordenar.</span>
+                <span data-vkeeper-reorder-feedback class="fw-semibold" role="status" aria-live="polite" aria-atomic="true"></span>
+            </div>
+        }
+        else
+        {
+            <div class="small text-end mb-2">
                 <span data-vkeeper-reorder-feedback class="fw-semibold" role="status" aria-live="polite" aria-atomic="true"></span>
             </div>
         }

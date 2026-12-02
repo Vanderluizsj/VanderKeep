@@ -1,3 +1,4 @@
+@using VKeeper.Dominio.Enums
 @using VKeeper.Web.Servicos
 @model VKeeper.Web.ViewModels.Trash.TrashListViewModel
 @{
@@ -47,7 +48,30 @@
                                 </span>
                             </div>
 
-                            @if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
+                            @if (note.Type == NoteType.Checklist)
+                            {
+                                var trashItems = note.ChecklistItems ?? Array.Empty<VKeeper.Aplicacao.Notas.ListarNotas.NoteChecklistItemDto>();
+                                if (trashItems.Count > 0)
+                                {
+                                    <ul class="list-unstyled small mb-2 flex-grow-1">
+                                        @foreach (var item in trashItems.Take(5))
+                                        {
+                                            <li class="@(item.IsChecked ? "vk-checklist-item-done" : "")">
+                                                @(item.IsChecked ? "☑" : "☐") @item.Text
+                                            </li>
+                                        }
+                                    </ul>
+                                    @if (trashItems.Count > 5)
+                                    {
+                                        <div class="small text-muted mb-2">+ @(trashItems.Count - 5) @(trashItems.Count - 5 == 1 ? "item" : "itens")...</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="card-text text-muted small fst-italic mb-3 flex-grow-1">Lista vazia.</p>
+                                }
+                            }
+                            else if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
                             {
                                 <p class="card-text text-muted small mb-3 flex-grow-1">@note.DescriptionPreview</p>
                             }

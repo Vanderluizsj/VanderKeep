@@ -35,6 +35,12 @@ public interface INoteService
 
     Task<Result> ReorderAsync(ReorderNotesRequest request, CancellationToken cancellationToken = default);
 
+    Task<Result<bool>> ToggleChecklistItemAsync(
+        Guid noteId,
+        Guid itemId,
+        bool isChecked,
+        CancellationToken cancellationToken = default);
+
     Task<Result> PinAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<Result> UnpinAsync(Guid id, CancellationToken cancellationToken = default);

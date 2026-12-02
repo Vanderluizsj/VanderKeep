@@ -56,11 +56,7 @@
                     </button>
 
                     <a class="vk-brand text-decoration-none d-flex align-items-center gap-2" asp-controller="Notes" asp-action="Index">
-                        <span class="vk-brand-badge" aria-hidden="true">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.75 10.69c.68.54 1.13 1.35 1.25 2.31h5c.12-.96.57-1.77 1.25-2.31A6 6 0 0 0 12 3Z" />
-                            </svg>
-                        </span>
+                        <span class="vk-brand-badge fw-bold" aria-hidden="true">V</span>
                         <span class="fw-semibold text-white fs-5">VKeeper</span>
                     </a>
                 </div>
@@ -105,7 +101,7 @@
                     </div>
                 </form>
 
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
                     <span class="text-light small d-none d-xl-inline">Olá, <strong>@displayName</strong></span>
                     <a class="nav-link text-light small px-2 @(isChangePasswordActive ? "fw-semibold text-white text-decoration-underline" : "opacity-75")"
                        aria-current="@(isChangePasswordActive ? "page" : null)"

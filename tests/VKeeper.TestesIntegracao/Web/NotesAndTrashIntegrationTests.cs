@@ -880,6 +880,275 @@ public sealed class NotesAndTrashIntegrationTests
         Assert.True(archivedHtml.IndexOf("Arquivada Ordem 1", StringComparison.Ordinal) < archivedHtml.IndexOf("Arquivada Ordem 2", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ChecklistNote_EndToEnd_ShouldCreateSearchToggleEditAndEnforceCsrfAntiIdor()
+    {
+        using var clientA = CreateClientNoRedirect();
+        using var clientB = CreateClientNoRedirect();
+        var userAId = await RegisterAndSignInAsync(clientA);
+        await RegisterAndSignInAsync(clientB);
+
+        var tokenA = await GetNotesAntiForgeryTokenAsync(clientA);
+
+        // 1. Create Checklist note via form POST.
+        using var createForm = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", tokenA),
+            new("Title", "Lista de compras"),
+            new("Type", NoteType.Checklist.ToString()),
+            new("Priority", NotePriority.High.ToString()),
+            new("Color", NoteColor.Sand.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.None.ToString()),
+            new("ChecklistItems[0].Text", "Leite integral"),
+            new("ChecklistItems[0].IsChecked", "false"),
+            new("ChecklistItems[1].Text", "Pão francês"),
+            new("ChecklistItems[1].IsChecked", "false"),
+            new("ChecklistItems[2].Text", "Café moído"),
+            new("ChecklistItems[2].IsChecked", "true")
+        });
+
+        var createResponse = await clientA.PostAsync("/Notes/Create", createForm);
+        Assert.Equal(HttpStatusCode.Redirect, createResponse.StatusCode);
+
+        Guid noteId;
+        Guid leiteItemId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var note = await db.Notes
+                .Include(n => n.ChecklistItems)
+                .SingleAsync(n => n.UserId == userAId && n.Title == "Lista de compras");
+
+            Assert.Equal(NoteType.Checklist, note.Type);
+            Assert.Equal(3, note.ChecklistItems.Count);
+            noteId = note.Id;
+            leiteItemId = note.ChecklistItems.Single(i => i.Text == "Leite integral").Id;
+        }
+
+        // 2. Verify list rendering + navbar adjustments (V badge and ms-auto) + search matching checklist item text.
+        var notesHtml = await clientA.GetStringAsync("/Notes");
+        Assert.Contains("Lista (1/3)", notesHtml);
+        Assert.Contains("Leite integral", notesHtml);
+        Assert.Contains("vk-brand-badge fw-bold", notesHtml);
+        Assert.Contains("flex-shrink-0 ms-auto", notesHtml);
+
+        var searchHtml = await clientA.GetStringAsync("/Notes?searchTerm=Caf");
+        Assert.Contains("Lista de compras", searchHtml);
+
+        // 3. Toggle checklist item: CSRF required, anonymous gets 401, User B gets 404 (anti-IDOR), User A gets 200.
+        using (var noCsrf = new HttpRequestMessage(HttpMethod.Post, "/Notes/ToggleChecklistItem")
+        {
+            Content = JsonContent.Create(new { noteId, itemId = leiteItemId, isChecked = true })
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await clientA.SendAsync(noCsrf)).StatusCode);
+        }
+
+        using (var anonClient = CreateClientNoRedirect())
+        using (var anonReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/ToggleChecklistItem")
+        {
+            Content = JsonContent.Create(new { noteId, itemId = leiteItemId, isChecked = true })
+        })
+        {
+            anonReq.Headers.Add("Accept", "application/json");
+            anonReq.Headers.Add("X-Requested-With", "XMLHttpRequest");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.SendAsync(anonReq)).StatusCode);
+        }
+
+        var tokenB = await GetNotesAntiForgeryTokenAsync(clientB);
+        using (var idorReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/ToggleChecklistItem")
+        {
+            Content = JsonContent.Create(new { noteId, itemId = leiteItemId, isChecked = true })
+        })
+        {
+            idorReq.Headers.Add("RequestVerificationToken", tokenB);
+            Assert.Equal(HttpStatusCode.NotFound, (await clientB.SendAsync(idorReq)).StatusCode);
+        }
+
+        var listCsrfToken = AntiForgeryHelper.ExtractRequestVerificationToken(notesHtml);
+        using (var toggleReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/ToggleChecklistItem")
+        {
+            Content = JsonContent.Create(new { noteId, itemId = leiteItemId, isChecked = true })
+        })
+        {
+            toggleReq.Headers.Add("RequestVerificationToken", listCsrfToken);
+            var toggleResp = await clientA.SendAsync(toggleReq);
+            Assert.Equal(HttpStatusCode.OK, toggleResp.StatusCode);
+        }
+
+        var detailsHtml = await clientA.GetStringAsync($"/Notes/Details/{noteId}");
+        Assert.Contains("2 de 3 concluídos", detailsHtml);
+        Assert.Contains("vk-checklist-item-done", detailsHtml);
+
+        // 4. Edit checklist replaces items cleanly in SQL Server.
+        var editHtml = await clientA.GetStringAsync($"/Notes/Edit/{noteId}");
+        var editToken = AntiForgeryHelper.ExtractRequestVerificationToken(editHtml);
+        using var editForm = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", editToken),
+            new("Id", noteId.ToString()),
+            new("Title", "Lista de compras atualizada"),
+            new("Type", NoteType.Checklist.ToString()),
+            new("Priority", NotePriority.Medium.ToString()),
+            new("Color", NoteColor.Mint.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.None.ToString()),
+            new("ChecklistItems[0].Text", "Arroz"),
+            new("ChecklistItems[0].IsChecked", "false"),
+            new("ChecklistItems[1].Text", "Feijão"),
+            new("ChecklistItems[1].IsChecked", "true")
+        });
+
+        var editResponse = await clientA.PostAsync($"/Notes/Edit/{noteId}", editForm);
+        Assert.Equal(HttpStatusCode.Redirect, editResponse.StatusCode);
+
+        Guid arrozItemId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var updatedNote = await db.Notes
+                .Include(n => n.ChecklistItems)
+                .SingleAsync(n => n.Id == noteId);
+            Assert.Equal(2, updatedNote.ChecklistItems.Count);
+            Assert.Contains(updatedNote.ChecklistItems, i => i.Text == "Arroz" && !i.IsChecked);
+            Assert.Contains(updatedNote.ChecklistItems, i => i.Text == "Feijão" && i.IsChecked);
+            arrozItemId = updatedNote.ChecklistItems.Single(i => i.Text == "Arroz").Id;
+        }
+
+        // 5. Trashed checklist renders read-only preview on /Trash and rejects ToggleChecklistItem (404).
+        var trashResp = await PostActionAsync(clientA, $"/Notes/MoveToTrash/{noteId}", listCsrfToken);
+        Assert.Equal(HttpStatusCode.Redirect, trashResp.StatusCode);
+
+        var trashHtml = await clientA.GetStringAsync("/Trash");
+        Assert.Contains("Arroz", trashHtml);
+        Assert.Contains("Feijão", trashHtml);
+
+        using (var trashToggleReq = new HttpRequestMessage(HttpMethod.Post, "/Notes/ToggleChecklistItem")
+        {
+            Content = JsonContent.Create(new { noteId, itemId = arrozItemId, isChecked = true })
+        })
+        {
+            trashToggleReq.Headers.Add("RequestVerificationToken", listCsrfToken);
+            Assert.Equal(HttpStatusCode.NotFound, (await clientA.SendAsync(trashToggleReq)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task BrowserFormPayloads_TextWithEmptyChecklistRow_EmptyChecklist_ConversionAndXssEncoding_ShouldWorkCleanly()
+    {
+        using var client = CreateClientNoRedirect();
+        var userId = await RegisterAndSignInAsync(client);
+        var token = await GetNotesAntiForgeryTokenAsync(client);
+
+        // 1. Regression C1: Realistic browser POST for a Text note ALWAYS submits ChecklistItems[0].Text="".
+        using (var textWithHiddenEmptyItem = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token),
+            new("Title", "Nota de Texto Realista"),
+            new("Type", NoteType.Text.ToString()),
+            new("Description", "Conteúdo salvo normalmente"),
+            new("Priority", NotePriority.Medium.ToString()),
+            new("Color", NoteColor.Default.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.None.ToString()),
+            new("ChecklistItems[0].Text", "")
+        }))
+        {
+            var resp = await client.PostAsync("/Notes/Create", textWithHiddenEmptyItem);
+            Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        }
+
+        // 2. Checklist note with mixed blank rows and XSS payload + an empty checklist note must both succeed.
+        var xssPayload = "<script>alert('xss')</script>";
+        using (var checklistWithBlanksAndXss = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token),
+            new("Title", "Lista Segura"),
+            new("Type", NoteType.Checklist.ToString()),
+            new("Priority", NotePriority.High.ToString()),
+            new("Color", NoteColor.Sky.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.None.ToString()),
+            new("ChecklistItems[0].Text", ""),
+            new("ChecklistItems[1].Text", xssPayload),
+            new("ChecklistItems[2].Text", "   ")
+        }))
+        {
+            var resp = await client.PostAsync("/Notes/Create", checklistWithBlanksAndXss);
+            Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        }
+
+        using (var emptyChecklist = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token),
+            new("Title", "Lista Sem Itens"),
+            new("Type", NoteType.Checklist.ToString()),
+            new("Priority", NotePriority.Low.ToString()),
+            new("ChecklistItems[0].Text", "")
+        }))
+        {
+            var resp = await client.PostAsync("/Notes/Create", emptyChecklist);
+            Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        }
+
+        Guid checklistNoteId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            Assert.True(await db.Notes.AnyAsync(n => n.UserId == userId && n.Title == "Nota de Texto Realista" && n.Type == NoteType.Text));
+            Assert.True(await db.Notes.AnyAsync(n => n.UserId == userId && n.Title == "Lista Sem Itens" && n.Type == NoteType.Checklist));
+            var xssNote = await db.Notes.Include(n => n.ChecklistItems).SingleAsync(n => n.UserId == userId && n.Title == "Lista Segura");
+            var singleItem = Assert.Single(xssNote.ChecklistItems);
+            Assert.Equal(xssPayload, singleItem.Text);
+            checklistNoteId = xssNote.Id;
+        }
+
+        // 3. Anti-XSS encoding across /Notes, /Notes/Details/{id} (and confirm single badge in Details!).
+        var listHtml = await client.GetStringAsync("/Notes");
+        Assert.DoesNotContain(xssPayload, listHtml);
+        Assert.Contains("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;", listHtml);
+
+        var detailsHtml = await client.GetStringAsync($"/Notes/Details/{checklistNoteId}");
+        Assert.DoesNotContain(xssPayload, detailsHtml);
+        Assert.Contains("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;", detailsHtml);
+        var badgeOccurrences = detailsHtml.Split("data-vkeeper-checklist-badge", StringSplitOptions.None).Length - 1;
+        Assert.Equal(1, badgeOccurrences);
+
+        // 4. Move to trash, verify XSS encoding on /Trash, then restore and convert Checklist -> Text removing DB rows.
+        var listCsrf = AntiForgeryHelper.ExtractRequestVerificationToken(listHtml);
+        await PostActionAsync(client, $"/Notes/MoveToTrash/{checklistNoteId}", listCsrf);
+        var trashHtml = await client.GetStringAsync("/Trash");
+        Assert.DoesNotContain(xssPayload, trashHtml);
+        Assert.Contains("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;", trashHtml);
+
+        await PostActionAsync(client, $"/Trash/Restore/{checklistNoteId}", listCsrf);
+
+        var editHtml = await client.GetStringAsync($"/Notes/Edit/{checklistNoteId}");
+        var editToken = AntiForgeryHelper.ExtractRequestVerificationToken(editHtml);
+        using (var convertToTextForm = new FormUrlEncodedContent(new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", editToken),
+            new("Id", checklistNoteId.ToString()),
+            new("Title", "Convertida para Texto"),
+            new("Type", NoteType.Text.ToString()),
+            new("Description", "Agora é nota de texto"),
+            new("Priority", NotePriority.Medium.ToString()),
+            new("Color", NoteColor.Default.ToString()),
+            new("BackgroundPattern", NoteBackgroundPattern.None.ToString()),
+            new("ChecklistItems[0].Text", "")
+        }))
+        {
+            var convertResp = await client.PostAsync($"/Notes/Edit/{checklistNoteId}", convertToTextForm);
+            Assert.Equal(HttpStatusCode.Redirect, convertResp.StatusCode);
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VKeeperDbContext>();
+            var convertedNote = await db.Notes.SingleAsync(n => n.Id == checklistNoteId);
+            Assert.Equal(NoteType.Text, convertedNote.Type);
+            Assert.Equal("Agora é nota de texto", convertedNote.Description);
+            Assert.Equal(0, await db.NoteChecklistItems.CountAsync(i => i.NoteId == checklistNoteId));
+        }
+    }
+
     private HttpClient CreateClientNoRedirect()
     {
         return _factory.CreateClient(new WebApplicationFactoryClientOptions

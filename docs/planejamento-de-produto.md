@@ -88,7 +88,7 @@ O MVP (*Minimum Viable Product*) contempla os seguintes blocos funcionais:
 
 ### 4.5. Busca, filtragem, ordenação e paginação
 
-- **RF22 — Busca textual:** o usuário deve poder filtrar notas por termo de busca presente no título ou na descrição (*case-insensitive*).
+- **RF22 — Busca textual:** o usuário deve poder filtrar notas por termo de busca presente no título, na descrição ou nos itens de lista/checklist (*case-insensitive*).
 - **RF23 — Filtros combinados:** o usuário deve poder combinar busca textual com filtro por categoria e filtro por prioridade, tanto na visão ativa quanto na visão arquivada.
 - **RF24 — Ordenação:** o usuário deve poder ordenar notas por ordem personalizada (padrão pós-MVP via Drag & Drop com desempate por última atualização), última atualização, data de criação, prioridade ou título, mantendo notas fixadas no topo na visão de notas ativas.
 - **RF25 — Paginação:** a listagem de notas (ativas, arquivadas e lixeira) deve ser paginada (padrão de **12 itens por página**) preservando os parâmetros de busca, filtros e ordenação ativos.
@@ -211,7 +211,7 @@ Roadmap de evoluções pós-MVP acordado com o solicitante:
 
 1. **Entrega 1 — Layout estilo Google Keep + Cores e Fundos nas notas (`Concluída`):** barra lateral colapsável com atalhos diretos de categorias, barra de pesquisa no topo, criação rápida inline, grid mais denso preservando a identidade visual do VKeeper e personalização de cores suaves + padrões sutis de fundo (`ADR-21`).
 2. **Entrega 2 — Arrastar e soltar (Drag & Drop) (`Concluída`):** reordenação manual de notas com persistência de `SortOrder`, preservação de *slots* multi-página, suporte a teclado e proteção CSRF/anti-IDOR (`ADR-22`).
-3. **Entrega 3 — Notas tipo Lista / Checklist (`Planejada`):** suporte a itens marcáveis (ex.: lista de compras) vinculados à nota.
+3. **Entrega 3 — Notas tipo Lista / Checklist (`Concluída`):** suporte a itens marcáveis (ex.: lista de compras) vinculados à nota, busca textual em itens e marcação instantânea com CSRF/anti-IDOR (`ADR-23`).
 4. **Entrega 4 — Colaboradores por e-mail (`Planejada`):** convite e compartilhamento de notas via e-mail (edição colaborativa de conteúdo/checklist; exclusão/lixeira e gestão de colaboradores restritas ao dono), com redirecionamento para criação de conta quando o convidado ainda não possuir cadastro.
 
 Outras ideias futuras (backlog):

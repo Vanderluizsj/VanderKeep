@@ -326,6 +326,57 @@ public sealed class NoteTests
         Assert.Throws<DomainException>(() => note.UpdateSortOrder(2));
     }
 
+    [Fact]
+    public void ChecklistItems_ShouldSupportReplaceToggleTypeSwitchAndEnforceInvariants()
+    {
+        var note = new Note(
+            Guid.CreateVersion7(),
+            "Lista de compras",
+            null,
+            NotePriority.Medium,
+            CreatedAt,
+            type: NoteType.Checklist);
+
+        Assert.Equal(NoteType.Checklist, note.Type);
+
+        var t1 = CreatedAt.AddMinutes(1);
+        note.ReplaceChecklistItems(
+            new[] { ("  Leite  ", false), ("   ", true), ("Pão", true) },
+            t1);
+
+        Assert.Equal(2, note.ChecklistItems.Count);
+        var items = note.ChecklistItems.OrderBy(i => i.SortOrder).ToArray();
+        Assert.Equal("Leite", items[0].Text);
+        Assert.False(items[0].IsChecked);
+        Assert.Equal("Pão", items[1].Text);
+        Assert.True(items[1].IsChecked);
+
+        // Toggle item changes checked state and UpdatedAtUtc.
+        var t2 = CreatedAt.AddMinutes(2);
+        Assert.True(note.ToggleChecklistItem(items[0].Id, true, t2));
+        Assert.True(items[0].IsChecked);
+        Assert.Equal(t2, note.UpdatedAtUtc);
+        Assert.False(note.ToggleChecklistItem(Guid.CreateVersion7(), true, t2));
+        Assert.False(note.ToggleChecklistItem(Guid.Empty, true, t2));
+
+        // Exceeding max items or text length throws DomainException.
+        var tooMany = Enumerable.Range(1, Note.MaxChecklistItems + 1).Select(i => ($"Item {i}", false));
+        Assert.Throws<DomainException>(() => note.ReplaceChecklistItems(tooMany, t2));
+        Assert.Throws<DomainException>(() => note.ReplaceChecklistItems(new[] { (new string('x', NoteChecklistItem.MaxTextLength + 1), false) }, t2));
+
+        // Switching to Text clears checklist items and forbids ReplaceChecklistItems on Text note.
+        note.UpdateType(NoteType.Text, CreatedAt.AddMinutes(3));
+        Assert.Equal(NoteType.Text, note.Type);
+        Assert.Empty(note.ChecklistItems);
+        Assert.Throws<DomainException>(() => note.ReplaceChecklistItems(new[] { ("Bloqueado", false) }, CreatedAt.AddMinutes(3)));
+
+        // Trash forbids checklist operations.
+        note.MoveToTrash(CreatedAt.AddMinutes(4));
+        Assert.Throws<DomainException>(() => note.ReplaceChecklistItems(new[] { ("Café", false) }, CreatedAt.AddMinutes(5)));
+        Assert.Throws<DomainException>(() => note.ToggleChecklistItem(items[0].Id, false, CreatedAt.AddMinutes(5)));
+        Assert.Throws<DomainException>(() => note.UpdateType(NoteType.Checklist, CreatedAt.AddMinutes(5)));
+    }
+
     private static Note CreateSampleNote() =>
         new(Guid.CreateVersion7(), "Nota inicial", "Descrição inicial", NotePriority.Medium, CreatedAt);
 }

@@ -85,6 +85,7 @@ public sealed class NotesController : Controller
             Id = note.Id,
             Title = note.Title,
             Description = note.Description,
+            Type = note.Type,
             Priority = note.Priority,
             Color = note.Color,
             BackgroundPattern = note.BackgroundPattern,
@@ -92,13 +93,18 @@ public sealed class NotesController : Controller
             IsArchived = note.IsArchived,
             CreatedAtUtc = note.CreatedAtUtc,
             UpdatedAtUtc = note.UpdatedAtUtc,
-            Categories = note.Categories
+            Categories = note.Categories,
+            ChecklistItems = note.ChecklistItems ?? Array.Empty<NoteChecklistItemDto>()
         });
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(Guid? categoryId = null, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Create(
+        Guid? categoryId = null,
+        NoteType type = NoteType.Text,
+        CancellationToken cancellationToken = default)
     {
+        var safeType = Enum.IsDefined(type) ? type : NoteType.Text;
         var categories = await LoadAvailableCategoriesAsync(cancellationToken);
         var preselectedCategories = categoryId.HasValue && categories.Any(c => c.Id == categoryId.Value)
             ? new List<Guid> { categoryId.Value }
@@ -106,10 +112,12 @@ public sealed class NotesController : Controller
 
         return View(new CreateNoteViewModel
         {
+            Type = safeType,
             Priority = NotePriority.Medium,
             Color = NoteColor.Default,
             BackgroundPattern = NoteBackgroundPattern.None,
             SelectedCategoryIds = preselectedCategories,
+            ChecklistItems = [new ChecklistItemFormViewModel()],
             AvailableCategories = categories
         });
     }
@@ -117,20 +125,29 @@ public sealed class NotesController : Controller
     [HttpPost]
     public async Task<IActionResult> Create(CreateNoteViewModel model, CancellationToken cancellationToken)
     {
+        ClearInactiveNoteTypeModelState(model.Type);
+
         if (!ModelState.IsValid)
         {
+            EnsureAtLeastOneChecklistRow(model.ChecklistItems);
             model.AvailableCategories = await LoadAvailableCategoriesAsync(cancellationToken);
             return View(model);
         }
 
+        var checklistInputs = model.Type == NoteType.Checklist
+            ? MapChecklistInputs(model.ChecklistItems)
+            : Array.Empty<ChecklistItemInput>();
+
         var result = await _noteService.CreateAsync(
             new CreateNoteRequest(
                 model.Title,
-                model.Description,
+                model.Type == NoteType.Checklist ? null : model.Description,
                 model.Priority,
                 model.SelectedCategoryIds,
                 model.Color,
-                model.BackgroundPattern),
+                model.BackgroundPattern,
+                model.Type,
+                checklistInputs),
             cancellationToken);
 
         if (result.IsFailure)
@@ -138,6 +155,7 @@ public sealed class NotesController : Controller
             if (result.ErrorType is ErrorType.Validation or ErrorType.Conflict)
             {
                 AddErrorsToModelState(result);
+                EnsureAtLeastOneChecklistRow(model.ChecklistItems);
                 model.AvailableCategories = await LoadAvailableCategoriesAsync(cancellationToken);
                 return View(model);
             }
@@ -146,7 +164,9 @@ public sealed class NotesController : Controller
         }
 
         _logger.LogInformation("Note created. NoteId: {NoteId}", result.Value);
-        TempData["SuccessMessage"] = "Nota criada com sucesso.";
+        TempData["SuccessMessage"] = model.Type == NoteType.Checklist
+            ? "Lista criada com sucesso."
+            : "Nota criada com sucesso.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -161,15 +181,26 @@ public sealed class NotesController : Controller
 
         var categories = await LoadAvailableCategoriesAsync(cancellationToken);
         var note = result.Value;
+        var checklistItems = (note.ChecklistItems ?? Array.Empty<NoteChecklistItemDto>())
+            .OrderBy(i => i.SortOrder)
+            .Select(i => new ChecklistItemFormViewModel
+            {
+                Text = i.Text,
+                IsChecked = i.IsChecked
+            })
+            .ToList();
+        EnsureAtLeastOneChecklistRow(checklistItems);
 
         return View(new EditNoteViewModel
         {
             Id = note.Id,
             Title = note.Title,
+            Type = note.Type,
             Description = note.Description,
             Priority = note.Priority,
             Color = note.Color,
             BackgroundPattern = note.BackgroundPattern,
+            ChecklistItems = checklistItems,
             SelectedCategoryIds = note.Categories.Select(c => c.Id).ToList(),
             AvailableCategories = categories
         });
@@ -188,21 +219,30 @@ public sealed class NotesController : Controller
             return BadRequest();
         }
 
+        ClearInactiveNoteTypeModelState(model.Type);
+
         if (!ModelState.IsValid)
         {
+            EnsureAtLeastOneChecklistRow(model.ChecklistItems);
             model.AvailableCategories = await LoadAvailableCategoriesAsync(cancellationToken);
             return View(model);
         }
+
+        var checklistInputs = model.Type == NoteType.Checklist
+            ? MapChecklistInputs(model.ChecklistItems)
+            : Array.Empty<ChecklistItemInput>();
 
         var result = await _noteService.UpdateAsync(
             new UpdateNoteRequest(
                 id,
                 model.Title,
-                model.Description,
+                model.Type == NoteType.Checklist ? null : model.Description,
                 model.Priority,
                 model.SelectedCategoryIds,
                 model.Color,
-                model.BackgroundPattern),
+                model.BackgroundPattern,
+                model.Type,
+                checklistInputs),
             cancellationToken);
 
         if (result.IsFailure)
@@ -210,6 +250,7 @@ public sealed class NotesController : Controller
             if (result.ErrorType is ErrorType.Validation or ErrorType.Conflict)
             {
                 AddErrorsToModelState(result);
+                EnsureAtLeastOneChecklistRow(model.ChecklistItems);
                 model.AvailableCategories = await LoadAvailableCategoriesAsync(cancellationToken);
                 return View(model);
             }
@@ -278,6 +319,36 @@ public sealed class NotesController : Controller
         }
 
         return Ok(new { message = "Ordem das notas salva." });
+    }
+
+    [HttpPost]
+    [RequestSizeLimit(4_096)]
+    public async Task<IActionResult> ToggleChecklistItem(
+        [FromBody] ToggleChecklistItemViewModel? model,
+        CancellationToken cancellationToken = default)
+    {
+        if (model is null || !ModelState.IsValid)
+        {
+            return BadRequest(new { error = "Dados do item da lista inválidos." });
+        }
+
+        var result = await _noteService.ToggleChecklistItemAsync(
+            model.NoteId,
+            model.ItemId,
+            model.IsChecked,
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.ErrorType switch
+            {
+                ErrorType.NotFound => NotFound(new { error = result.Error }),
+                ErrorType.Forbidden => Forbid(),
+                _ => BadRequest(new { error = result.Error })
+            };
+        }
+
+        return Ok(new { isChecked = result.Value });
     }
 
     [HttpPost]
@@ -423,6 +494,47 @@ public sealed class NotesController : Controller
         foreach (var error in result.Errors)
         {
             ModelState.AddModelError(string.Empty, error);
+        }
+    }
+
+    private void ClearInactiveNoteTypeModelState(NoteType type)
+    {
+        if (type == NoteType.Text)
+        {
+            var checklistKeys = ModelState.Keys
+                .Where(k => k.StartsWith(nameof(CreateNoteViewModel.ChecklistItems), StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            foreach (var key in checklistKeys)
+            {
+                ModelState.Remove(key);
+            }
+        }
+        else if (type == NoteType.Checklist)
+        {
+            ModelState.Remove(nameof(CreateNoteViewModel.Description));
+        }
+    }
+
+    private static IReadOnlyList<ChecklistItemInput> MapChecklistInputs(
+        IEnumerable<ChecklistItemFormViewModel>? items)
+    {
+        if (items is null)
+        {
+            return Array.Empty<ChecklistItemInput>();
+        }
+
+        return items
+            .Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Text))
+            .Select(i => new ChecklistItemInput(i.Text!.Trim(), i.IsChecked))
+            .ToArray();
+    }
+
+    private static void EnsureAtLeastOneChecklistRow(List<ChecklistItemFormViewModel> items)
+    {
+        if (items.Count == 0)
+        {
+            items.Add(new ChecklistItemFormViewModel());
         }
     }
 

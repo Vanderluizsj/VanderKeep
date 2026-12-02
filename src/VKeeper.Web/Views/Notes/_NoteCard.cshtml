@@ -41,14 +41,56 @@
                 </span>
             </div>
 
-            @if (note.IsPinned)
+            @if (note.IsPinned || note.Type == NoteType.Checklist)
             {
-                <div class="mb-2">
-                    <span class="badge text-bg-warning">Fixada</span>
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    @if (note.IsPinned)
+                    {
+                        <span class="badge text-bg-warning">Fixada</span>
+                    }
+                    @if (note.Type == NoteType.Checklist)
+                    {
+                        var totalChecklist = note.ChecklistItems?.Count ?? 0;
+                        var checkedCount = note.ChecklistItems?.Count(i => i.IsChecked) ?? 0;
+                        <span class="badge vk-chip" data-vkeeper-checklist-badge="@note.Id">Lista (@checkedCount/@totalChecklist)</span>
+                    }
                 </div>
             }
 
-            @if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
+            @if (note.Type == NoteType.Checklist)
+            {
+                var checklistItems = note.ChecklistItems ?? Array.Empty<VKeeper.Aplicacao.Notas.ListarNotas.NoteChecklistItemDto>();
+                var toggleUrl = Url.Action("ToggleChecklistItem", "Notes");
+                if (checklistItems.Count > 0)
+                {
+                    <ul class="list-unstyled vk-checklist-card-list mb-2 flex-grow-1" data-vkeeper-checklist-container="@note.Id">
+                        @foreach (var item in checklistItems.Take(6))
+                        {
+                            var checkboxId = $"card_chk_{item.Id:N}";
+                            <li class="form-check vk-checklist-card-item mb-1 @(item.IsChecked ? "vk-checklist-item-done" : "")">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       id="@checkboxId"
+                                       checked="@item.IsChecked"
+                                       data-vkeeper-checklist-toggle
+                                       data-toggle-url="@toggleUrl"
+                                       data-note-id="@note.Id"
+                                       data-item-id="@item.Id" />
+                                <label class="form-check-label small" for="@checkboxId">@item.Text</label>
+                            </li>
+                        }
+                    </ul>
+                    @if (checklistItems.Count > 6)
+                    {
+                        <div class="small text-muted mb-2">+ @(checklistItems.Count - 6) @(checklistItems.Count - 6 == 1 ? "item" : "itens")...</div>
+                    }
+                }
+                else
+                {
+                    <p class="card-text text-body-secondary small fst-italic mb-2 flex-grow-1">Lista vazia.</p>
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(note.DescriptionPreview))
             {
                 <p class="card-text text-body-secondary small mb-2 flex-grow-1">@note.DescriptionPreview</p>
             }

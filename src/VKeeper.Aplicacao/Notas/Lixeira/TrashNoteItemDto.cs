@@ -12,4 +12,6 @@ public sealed record TrashNoteItemDto(
     DateTime UpdatedAtUtc,
     IReadOnlyList<NoteCategoryBadgeDto> Categories,
     NoteColor Color = NoteColor.Default,
-    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None);
+    NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None,
+    NoteType Type = NoteType.Text,
+    IReadOnlyList<NoteChecklistItemDto>? ChecklistItems = null);

@@ -16,6 +16,8 @@ public class VKeeperDbContext
 
     public DbSet<Note> Notes => Set<Note>();
 
+    public DbSet<NoteChecklistItem> NoteChecklistItems => Set<NoteChecklistItem>();
+
     public DbSet<Category> Categories => Set<Category>();
 
     public DbSet<NoteCategory> NoteCategories => Set<NoteCategory>();

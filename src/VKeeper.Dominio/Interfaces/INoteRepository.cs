@@ -10,6 +10,7 @@ public interface INoteRepository
         bool includeCategories = true,
         bool includeDeleted = false,
         bool asNoTracking = false,
+        bool includeChecklistItems = false,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Note>> GetByIdsAsync(

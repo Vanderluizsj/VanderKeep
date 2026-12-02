@@ -24,6 +24,11 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.Property(n => n.Description)
             .HasMaxLength(Note.MaxDescriptionLength);
 
+        builder.Property(n => n.Type)
+            .IsRequired()
+            .HasConversion<int>()
+            .HasDefaultValue(NoteType.Text);
+
         builder.Property(n => n.Priority)
             .IsRequired()
             .HasConversion<int>();
@@ -56,6 +61,9 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Navigation(n => n.NoteCategories)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.Navigation(n => n.ChecklistItems)
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasIndex(n => new { n.UserId, n.IsDeleted, n.IsArchived, n.IsPinned, n.UpdatedAtUtc })

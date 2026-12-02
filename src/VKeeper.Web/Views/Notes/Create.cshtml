@@ -19,15 +19,12 @@
 
                         <div class="mb-3">
                             <label asp-for="Title" class="form-label"></label>
-                            <input asp-for="Title" class="form-control" maxlength="150" autofocus placeholder="Ex.: Resumo de Clean Architecture" />
+                            <input asp-for="Title" class="form-control" maxlength="150" autofocus placeholder="Ex.: Lista de compras" />
                             <span asp-validation-for="Title" class="text-danger small"></span>
                         </div>
 
-                        <div class="mb-3">
-                            <label asp-for="Description" class="form-label"></label>
-                            <textarea asp-for="Description" class="form-control" rows="6" maxlength="5000" placeholder="Detalhes opcionais da nota..."></textarea>
-                            <span asp-validation-for="Description" class="text-danger small"></span>
-                        </div>
+                        <partial name="_NoteChecklistEditor" model="(Model.Type, Model.Description, Model.ChecklistItems)" />
+                        <span asp-validation-for="Description" class="text-danger small d-block mb-2"></span>
 
                         <div class="mb-3">
                             <label asp-for="Priority" class="form-label"></label>

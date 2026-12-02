@@ -11,6 +11,8 @@ public sealed class NoteDetailsViewModel
 
     public string? Description { get; init; }
 
+    public NoteType Type { get; init; } = NoteType.Text;
+
     public NotePriority Priority { get; init; }
 
     public NoteColor Color { get; init; } = NoteColor.Default;
@@ -27,4 +29,7 @@ public sealed class NoteDetailsViewModel
 
     public IReadOnlyList<NoteCategoryBadgeDto> Categories { get; init; } =
         Array.Empty<NoteCategoryBadgeDto>();
+
+    public IReadOnlyList<NoteChecklistItemDto> ChecklistItems { get; init; } =
+        Array.Empty<NoteChecklistItemDto>();
 }

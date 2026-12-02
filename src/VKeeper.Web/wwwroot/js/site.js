@@ -155,13 +155,17 @@ window.addEventListener("pageshow", function () {
     }
 
     // Quick note composer expand/collapse
-    const quickTrigger = document.querySelector("[data-vkeeper-quick-open]");
+    const quickTriggerWrap = document.querySelector("[data-vkeeper-quick-trigger-wrap]");
+    const quickOpenButtons = document.querySelectorAll("[data-vkeeper-quick-open]");
     const quickFormWrap = document.querySelector("[data-vkeeper-quick-form]");
     const quickClose = document.querySelector("[data-vkeeper-quick-close]");
 
-    if (quickTrigger && quickFormWrap) {
-      const openQuickNote = function () {
-        quickTrigger.classList.add("d-none");
+    if (quickTriggerWrap && quickOpenButtons.length > 0 && quickFormWrap) {
+      let lastQuickOpener = null;
+
+      const openQuickNote = function (opener) {
+        lastQuickOpener = opener;
+        quickTriggerWrap.classList.add("d-none");
         quickFormWrap.classList.remove("d-none");
         const titleInput = quickFormWrap.querySelector('input[name="Title"]');
         if (titleInput instanceof HTMLInputElement) {
@@ -171,18 +175,17 @@ window.addEventListener("pageshow", function () {
 
       const closeQuickNote = function () {
         quickFormWrap.classList.add("d-none");
-        quickTrigger.classList.remove("d-none");
-        if (quickTrigger instanceof HTMLElement) {
-          quickTrigger.focus();
+        quickTriggerWrap.classList.remove("d-none");
+        const focusTarget = lastQuickOpener instanceof HTMLElement ? lastQuickOpener : quickOpenButtons[0];
+        if (focusTarget instanceof HTMLElement) {
+          focusTarget.focus();
         }
       };
 
-      quickTrigger.addEventListener("click", openQuickNote);
-      quickTrigger.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          openQuickNote();
-        }
+      quickOpenButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          openQuickNote(button);
+        });
       });
 
       if (quickClose) {
@@ -208,7 +211,36 @@ window.addEventListener("pageshow", function () {
 
     // Drag & drop + keyboard reordering for note grids
     initNoteReordering();
+
+    // Checklist editor (Create/Edit) and live checkbox toggle (Cards/Details)
+    initChecklistEditor();
+    initChecklistToggle();
   });
+
+  let sharedFeedbackTimer = null;
+
+  function showLiveFeedback(message, isError) {
+    const feedbackEl = document.querySelector("[data-vkeeper-reorder-feedback]");
+    if (!feedbackEl) {
+      return;
+    }
+
+    feedbackEl.textContent = message;
+    feedbackEl.classList.toggle("text-danger", Boolean(isError));
+    feedbackEl.classList.toggle("text-success", !isError);
+
+    if (sharedFeedbackTimer) {
+      window.clearTimeout(sharedFeedbackTimer);
+    }
+
+    if (message) {
+      sharedFeedbackTimer = window.setTimeout(function () {
+        feedbackEl.textContent = "";
+        feedbackEl.classList.remove("text-danger", "text-success");
+        sharedFeedbackTimer = null;
+      }, 2500);
+    }
+  }
 
   function initNoteReordering() {
     const grids = document.querySelectorAll('[data-vkeeper-sortable="true"]');
@@ -217,29 +249,6 @@ window.addEventListener("pageshow", function () {
     }
 
     const tokenInput = document.querySelector('#vkReorderAntiforgeryForm input[name="__RequestVerificationToken"]');
-    const feedbackEl = document.querySelector("[data-vkeeper-reorder-feedback]");
-    let feedbackTimer = null;
-
-    function showFeedback(message, isError) {
-      if (!feedbackEl) {
-        return;
-      }
-
-      feedbackEl.textContent = message;
-      feedbackEl.classList.toggle("text-danger", Boolean(isError));
-      feedbackEl.classList.toggle("text-success", !isError);
-
-      if (feedbackTimer) {
-        window.clearTimeout(feedbackTimer);
-      }
-
-      if (message) {
-        feedbackTimer = window.setTimeout(function () {
-          feedbackEl.textContent = "";
-          feedbackEl.classList.remove("text-danger", "text-success");
-        }, 2500);
-      }
-    }
 
     function getOrderedIds(grid) {
       return Array.from(grid.children)
@@ -277,6 +286,11 @@ window.addEventListener("pageshow", function () {
       let pendingSave = false;
       let keyboardDebounceTimer = null;
       let lastFocusedNoteId = null;
+      let lastPointerTarget = null;
+
+      grid.addEventListener("pointerdown", function (event) {
+        lastPointerTarget = event.target instanceof Element ? event.target : null;
+      });
 
       async function flushSave() {
         if (inFlight) {
@@ -294,7 +308,7 @@ window.addEventListener("pageshow", function () {
         const csrfToken = tokenInput instanceof HTMLInputElement ? tokenInput.value : "";
         if (!reorderUrl || !csrfToken) {
           restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
-          showFeedback("Não foi possível validar a segurança da ordenação.", true);
+          showLiveFeedback("Não foi possível validar a segurança da ordenação.", true);
           return;
         }
 
@@ -328,7 +342,7 @@ window.addEventListener("pageshow", function () {
             if (!pendingSave) {
               restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
             }
-            showFeedback(
+            showLiveFeedback(
               isAuthExpired
                 ? "Sessão expirada. Faça login novamente."
                 : "Não foi possível salvar a nova ordem.",
@@ -336,13 +350,13 @@ window.addEventListener("pageshow", function () {
           } else {
             lastCommittedSnapshot = sentSnapshot;
             lastCommittedIds = sentIds;
-            showFeedback("Ordem salva.", false);
+            showLiveFeedback("Ordem salva.", false);
           }
         } catch {
           if (!pendingSave) {
             restoreOrder(grid, lastCommittedSnapshot, lastFocusedNoteId);
           }
-          showFeedback("Erro de conexão ao salvar a ordem.", true);
+          showLiveFeedback("Erro de conexão ao salvar a ordem.", true);
         } finally {
           inFlight = false;
           if (pendingSave) {
@@ -352,17 +366,18 @@ window.addEventListener("pageshow", function () {
       }
 
       grid.addEventListener("dragstart", function (event) {
-        const target = event.target instanceof Element ? event.target : null;
-        if (!target) {
+        const originTarget = lastPointerTarget || (event.target instanceof Element ? event.target : null);
+        lastPointerTarget = null;
+        if (!originTarget) {
           return;
         }
 
-        if (target.closest(".note-card-actions, input, textarea, select, button:not([data-vkeeper-drag-handle])")) {
+        if (originTarget.closest(".note-card-actions, .vk-checklist-card-list, input, textarea, select, button:not([data-vkeeper-drag-handle])")) {
           event.preventDefault();
           return;
         }
 
-        const item = target.closest("[data-vkeeper-note-id]");
+        const item = originTarget.closest("[data-vkeeper-note-id]");
         if (!(item instanceof HTMLElement) || item.parentElement !== grid) {
           return;
         }
@@ -492,6 +507,286 @@ window.addEventListener("pageshow", function () {
           flushSave();
         }, 180);
       });
+    });
+  }
+
+  function initChecklistEditor() {
+    const typeRadios = document.querySelectorAll("[data-vkeeper-note-type-radio]");
+    const textPanel = document.querySelector('[data-vkeeper-type-panel="Text"]');
+    const checklistPanel = document.querySelector('[data-vkeeper-type-panel="Checklist"]');
+
+    if (typeRadios.length > 0 && textPanel && checklistPanel) {
+      const syncTypePanels = function () {
+        const selected = document.querySelector("[data-vkeeper-note-type-radio]:checked");
+        const isChecklist = selected instanceof HTMLInputElement && selected.value === "Checklist";
+        textPanel.classList.toggle("d-none", isChecklist);
+        checklistPanel.classList.toggle("d-none", !isChecklist);
+      };
+
+      typeRadios.forEach(function (radio) {
+        radio.addEventListener("change", syncTypePanels);
+      });
+      syncTypePanels();
+    }
+
+    const editor = document.querySelector("[data-vkeeper-checklist-editor]");
+    if (!(editor instanceof HTMLElement)) {
+      return;
+    }
+
+    const rowsContainer = editor.querySelector("[data-vkeeper-checklist-rows]");
+    const addButton = editor.querySelector("[data-vkeeper-checklist-add]");
+    const maxItems = parseInt(editor.dataset.maxItems || "100", 10);
+
+    if (!(rowsContainer instanceof HTMLElement) || !(addButton instanceof HTMLButtonElement)) {
+      return;
+    }
+
+    function reindexRows() {
+      const rows = rowsContainer.querySelectorAll("[data-vkeeper-checklist-row]");
+      rows.forEach(function (row, index) {
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        const textInput = row.querySelector('input[type="text"]');
+        const removeBtn = row.querySelector("[data-vkeeper-checklist-remove]");
+        if (checkbox instanceof HTMLInputElement) {
+          checkbox.name = "ChecklistItems[" + index + "].IsChecked";
+          checkbox.setAttribute("aria-label", "Marcar item " + (index + 1) + " como concluído");
+        }
+        if (textInput instanceof HTMLInputElement) {
+          textInput.name = "ChecklistItems[" + index + "].Text";
+          textInput.setAttribute("aria-label", "Texto do item " + (index + 1));
+        }
+        if (removeBtn instanceof HTMLButtonElement) {
+          removeBtn.title = "Remover item " + (index + 1);
+          removeBtn.setAttribute("aria-label", "Remover item " + (index + 1));
+        }
+      });
+
+      addButton.disabled = rows.length >= maxItems;
+    }
+
+    function createRowElement() {
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-vkeeper-checklist-row", "");
+
+      const row = document.createElement("div");
+      row.className = "input-group input-group-sm vk-checklist-row";
+
+      const checkWrap = document.createElement("div");
+      checkWrap.className = "input-group-text bg-white";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "form-check-input mt-0";
+      checkbox.value = "true";
+      checkWrap.appendChild(checkbox);
+
+      const textInput = document.createElement("input");
+      textInput.type = "text";
+      textInput.className = "form-control";
+      textInput.maxLength = 250;
+      textInput.placeholder = "Ex.: Leite, Pão, Café...";
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn btn-outline-secondary";
+      removeBtn.setAttribute("data-vkeeper-checklist-remove", "");
+      removeBtn.textContent = "×";
+
+      row.appendChild(checkWrap);
+      row.appendChild(textInput);
+      row.appendChild(removeBtn);
+      wrapper.appendChild(row);
+      return wrapper;
+    }
+
+    function addNewRow(focusInput) {
+      const currentCount = rowsContainer.querySelectorAll("[data-vkeeper-checklist-row]").length;
+      if (currentCount >= maxItems) {
+        return;
+      }
+
+      const row = createRowElement();
+      rowsContainer.appendChild(row);
+      reindexRows();
+
+      if (focusInput) {
+        const input = row.querySelector('input[type="text"]');
+        if (input instanceof HTMLInputElement) {
+          input.focus();
+        }
+      }
+    }
+
+    addButton.addEventListener("click", function () {
+      addNewRow(true);
+    });
+
+    rowsContainer.addEventListener("click", function (event) {
+      const removeBtn = event.target instanceof Element
+        ? event.target.closest("[data-vkeeper-checklist-remove]")
+        : null;
+      if (!removeBtn) {
+        return;
+      }
+
+      const row = removeBtn.closest("[data-vkeeper-checklist-row]");
+      if (!row) {
+        return;
+      }
+
+      const allRows = rowsContainer.querySelectorAll("[data-vkeeper-checklist-row]");
+      if (allRows.length <= 1) {
+        const textInput = row.querySelector('input[type="text"]');
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        if (textInput instanceof HTMLInputElement) {
+          textInput.value = "";
+          textInput.focus();
+        }
+        if (checkbox instanceof HTMLInputElement) {
+          checkbox.checked = false;
+        }
+        return;
+      }
+
+      const focusNeighbor = row.previousElementSibling || row.nextElementSibling;
+      row.remove();
+      reindexRows();
+
+      const neighborInput = focusNeighbor ? focusNeighbor.querySelector('input[type="text"]') : null;
+      if (neighborInput instanceof HTMLInputElement) {
+        neighborInput.focus();
+      }
+    });
+
+    rowsContainer.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") {
+        return;
+      }
+
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== "text") {
+        return;
+      }
+
+      event.preventDefault();
+      const row = target.closest("[data-vkeeper-checklist-row]");
+      const nextRow = row ? row.nextElementSibling : null;
+      const nextInput = nextRow ? nextRow.querySelector('input[type="text"]') : null;
+      if (nextInput instanceof HTMLInputElement) {
+        nextInput.focus();
+      } else {
+        addNewRow(true);
+      }
+    });
+
+    const parentForm = editor.closest("form");
+    if (parentForm) {
+      parentForm.addEventListener("submit", reindexRows);
+    }
+
+    reindexRows();
+  }
+
+  function initChecklistToggle() {
+    const checkboxes = document.querySelectorAll("[data-vkeeper-checklist-toggle]");
+    if (checkboxes.length === 0) {
+      return;
+    }
+
+    const tokenInput = document.querySelector('#vkReorderAntiforgeryForm input[name="__RequestVerificationToken"]');
+
+    function updateChecklistCounters(noteId, isChecked) {
+      const container = document.querySelector('[data-vkeeper-checklist-container="' + noteId + '"]');
+      if (!container) {
+        return;
+      }
+
+      const badges = document.querySelectorAll('[data-vkeeper-checklist-badge="' + noteId + '"]');
+      const summary = document.querySelector('[data-vkeeper-checklist-summary="' + noteId + '"]');
+
+      badges.forEach(function (badge) {
+        const match = badge.textContent && badge.textContent.match(/\((\d+)\/(\d+)\)/);
+        if (match) {
+          const currentChecked = parseInt(match[1], 10);
+          const total = parseInt(match[2], 10);
+          const nextChecked = Math.max(0, Math.min(total, currentChecked + (isChecked ? 1 : -1)));
+          badge.textContent = "Lista (" + nextChecked + "/" + total + ")";
+          if (summary) {
+            summary.textContent = nextChecked + " de " + total + " concluídos";
+          }
+        }
+      });
+    }
+
+    document.addEventListener("change", async function (event) {
+      const checkbox = event.target;
+      if (!(checkbox instanceof HTMLInputElement) || !checkbox.hasAttribute("data-vkeeper-checklist-toggle")) {
+        return;
+      }
+
+      const toggleUrl = checkbox.dataset.toggleUrl;
+      const noteId = checkbox.dataset.noteId;
+      const itemId = checkbox.dataset.itemId;
+      const csrfToken = tokenInput instanceof HTMLInputElement ? tokenInput.value : "";
+
+      const desiredChecked = checkbox.checked;
+      const itemRow = checkbox.closest("li");
+
+      if (!toggleUrl || !noteId || !itemId || !csrfToken) {
+        checkbox.checked = !desiredChecked;
+        showLiveFeedback("Não foi possível validar a segurança da ação.", true);
+        return;
+      }
+
+      checkbox.disabled = true;
+      if (itemRow) {
+        itemRow.classList.toggle("vk-checklist-item-done", desiredChecked);
+      }
+
+      try {
+        const response = await window.fetch(toggleUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "RequestVerificationToken": csrfToken
+          },
+          body: JSON.stringify({
+            noteId: noteId,
+            itemId: itemId,
+            isChecked: desiredChecked
+          })
+        });
+
+        const contentType = response.headers.get("content-type") || "";
+        const isAuthExpired = response.status === 401 || response.redirected;
+        const isValidJsonSuccess = response.ok && !response.redirected && contentType.toLowerCase().includes("application/json");
+
+        if (!isValidJsonSuccess) {
+          checkbox.checked = !desiredChecked;
+          if (itemRow) {
+            itemRow.classList.toggle("vk-checklist-item-done", !desiredChecked);
+          }
+          showLiveFeedback(
+            isAuthExpired
+              ? "Sessão expirada. Faça login novamente."
+              : "Não foi possível atualizar o item da lista.",
+            true);
+        } else {
+          updateChecklistCounters(noteId, desiredChecked);
+        }
+      } catch {
+        checkbox.checked = !desiredChecked;
+        if (itemRow) {
+          itemRow.classList.toggle("vk-checklist-item-done", !desiredChecked);
+        }
+        showLiveFeedback("Erro de conexão ao atualizar o item.", true);
+      } finally {
+        checkbox.disabled = false;
+      }
     });
   }
 })();

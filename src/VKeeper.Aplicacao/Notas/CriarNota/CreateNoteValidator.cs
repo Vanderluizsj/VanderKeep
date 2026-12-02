@@ -15,7 +15,8 @@ public sealed class CreateNoteValidator : AbstractValidator<CreateNoteRequest>
 
         RuleFor(x => x.Description)
             .Must(description => string.IsNullOrWhiteSpace(description) || description.Trim().Length <= Note.MaxDescriptionLength)
-            .WithMessage($"A descrição da nota deve ter no máximo {Note.MaxDescriptionLength} caracteres.");
+            .WithMessage($"A descrição da nota deve ter no máximo {Note.MaxDescriptionLength} caracteres.")
+            .When(x => x.Type == Dominio.Enums.NoteType.Text);
 
         RuleFor(x => x.Priority)
             .IsInEnum()
@@ -28,6 +29,17 @@ public sealed class CreateNoteValidator : AbstractValidator<CreateNoteRequest>
         RuleFor(x => x.BackgroundPattern)
             .IsInEnum()
             .WithMessage("Selecione um padrão de fundo válido.");
+
+        RuleFor(x => x.Type)
+            .IsInEnum()
+            .WithMessage("Selecione um tipo de nota válido.");
+
+        RuleFor(x => x.ChecklistItems)
+            .Must(items => items is null || items.Count(i => i is not null && !string.IsNullOrWhiteSpace(i.Text)) <= Note.MaxChecklistItems)
+            .WithMessage($"A lista pode ter no máximo {Note.MaxChecklistItems} itens.")
+            .Must(items => items is null || items.All(i => i is null || string.IsNullOrWhiteSpace(i.Text) || i.Text.Trim().Length <= NoteChecklistItem.MaxTextLength))
+            .WithMessage($"Cada item da lista deve ter no máximo {NoteChecklistItem.MaxTextLength} caracteres.")
+            .When(x => x.Type == Dominio.Enums.NoteType.Checklist);
 
         RuleFor(x => x.CategoryIds)
             .Must(ids => ids is null || ids.All(id => id != Guid.Empty))

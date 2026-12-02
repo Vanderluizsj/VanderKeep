@@ -8,8 +8,10 @@ public sealed class Note : BaseEntity
 {
     public const int MaxTitleLength = 150;
     public const int MaxDescriptionLength = 5000;
+    public const int MaxChecklistItems = 100;
 
     private readonly List<NoteCategory> _noteCategories = [];
+    private readonly List<NoteChecklistItem> _checklistItems = [];
 
     private Note()
     {
@@ -22,14 +24,21 @@ public sealed class Note : BaseEntity
         NotePriority priority,
         DateTime utcNow,
         NoteColor color = NoteColor.Default,
-        NoteBackgroundPattern backgroundPattern = NoteBackgroundPattern.None)
+        NoteBackgroundPattern backgroundPattern = NoteBackgroundPattern.None,
+        NoteType type = NoteType.Text)
     {
         if (userId == Guid.Empty)
         {
             throw new DomainException("Note owner identifier cannot be empty.");
         }
 
+        if (!Enum.IsDefined(type))
+        {
+            throw new DomainException("Invalid note type.");
+        }
+
         UserId = userId;
+        Type = type;
         ApplyDetails(title, description, priority);
         ApplyAppearance(color, backgroundPattern);
         IsPinned = false;
@@ -44,6 +53,8 @@ public sealed class Note : BaseEntity
     public string Title { get; private set; } = string.Empty;
 
     public string? Description { get; private set; }
+
+    public NoteType Type { get; private set; } = NoteType.Text;
 
     public NotePriority Priority { get; private set; } = NotePriority.Medium;
 
@@ -62,6 +73,8 @@ public sealed class Note : BaseEntity
     public DateTime? DeletedAtUtc { get; private set; }
 
     public IReadOnlyCollection<NoteCategory> NoteCategories => _noteCategories.AsReadOnly();
+
+    public IReadOnlyCollection<NoteChecklistItem> ChecklistItems => _checklistItems.AsReadOnly();
 
     public void UpdateDetails(string title, string? description, NotePriority priority, DateTime utcNow)
     {
@@ -95,6 +108,89 @@ public sealed class Note : BaseEntity
         }
 
         SortOrder = sortOrder;
+    }
+
+    public void UpdateType(NoteType type, DateTime utcNow)
+    {
+        EnsureNotDeleted("Cannot change type of a note that is in the trash.");
+
+        if (!Enum.IsDefined(type))
+        {
+            throw new DomainException("Invalid note type.");
+        }
+
+        if (Type == type)
+        {
+            return;
+        }
+
+        Type = type;
+        if (type == NoteType.Text && _checklistItems.Count > 0)
+        {
+            _checklistItems.Clear();
+        }
+
+        SetUpdatedAudit(utcNow);
+    }
+
+    public void ReplaceChecklistItems(IEnumerable<(string Text, bool IsChecked)> items, DateTime utcNow)
+    {
+        EnsureNotDeleted("Cannot update checklist items of a note that is in the trash.");
+        if (Type != NoteType.Checklist)
+        {
+            throw new DomainException("Checklist items can only be modified on checklist notes.");
+        }
+
+        ArgumentNullException.ThrowIfNull(items);
+
+        var normalized = new List<(string Text, bool IsChecked)>();
+        foreach (var (text, isChecked) in items)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            normalized.Add((text.Trim(), isChecked));
+        }
+
+        if (normalized.Count > MaxChecklistItems)
+        {
+            throw new DomainException($"A note cannot contain more than {MaxChecklistItems} checklist items.");
+        }
+
+        _checklistItems.Clear();
+        for (var i = 0; i < normalized.Count; i++)
+        {
+            _checklistItems.Add(new NoteChecklistItem(Id, normalized[i].Text, normalized[i].IsChecked, i, utcNow));
+        }
+
+        SetUpdatedAudit(utcNow);
+    }
+
+    public bool ToggleChecklistItem(Guid itemId, bool isChecked, DateTime utcNow)
+    {
+        EnsureNotDeleted("Cannot toggle checklist items of a note that is in the trash.");
+
+        if (itemId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var item = _checklistItems.FirstOrDefault(i => i.Id == itemId);
+        if (item is null)
+        {
+            return false;
+        }
+
+        if (item.IsChecked == isChecked)
+        {
+            return true;
+        }
+
+        item.SetChecked(isChecked, utcNow);
+        SetUpdatedAudit(utcNow);
+        return true;
     }
 
     public void UpdateCategories(IEnumerable<Guid> categoryIds, DateTime utcNow)

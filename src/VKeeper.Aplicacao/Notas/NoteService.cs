@@ -88,7 +88,9 @@ public sealed class NoteService : INoteService
                 n.UpdatedAtUtc,
                 MapCategories(n),
                 n.Color,
-                n.BackgroundPattern))
+                n.BackgroundPattern,
+                n.Type,
+                MapChecklistItems(n)))
             .ToArray();
 
         return Result<PagedResult<NoteListItemDto>>.Success(
@@ -145,6 +147,7 @@ public sealed class NoteService : INoteService
             includeCategories: true,
             includeDeleted: false,
             asNoTracking: true,
+            includeChecklistItems: true,
             cancellationToken: cancellationToken);
 
         if (note is null)
@@ -163,7 +166,9 @@ public sealed class NoteService : INoteService
             note.UpdatedAtUtc,
             MapCategories(note),
             note.Color,
-            note.BackgroundPattern));
+            note.BackgroundPattern,
+            note.Type,
+            MapChecklistItems(note)));
     }
 
     public async Task<Result<TrashNoteItemDto>> GetTrashItemByIdAsync(
@@ -186,6 +191,7 @@ public sealed class NoteService : INoteService
             includeCategories: true,
             includeDeleted: true,
             asNoTracking: true,
+            includeChecklistItems: true,
             cancellationToken: cancellationToken);
 
         if (note is null || !note.IsDeleted)
@@ -218,14 +224,25 @@ public sealed class NoteService : INoteService
         }
 
         var now = _dateTimeProvider.UtcNow;
+        var description = request.Type == NoteType.Checklist ? null : request.Description;
         var note = new Note(
             userId,
             request.Title,
-            request.Description,
+            description,
             request.Priority,
             now,
             request.Color,
-            request.BackgroundPattern);
+            request.BackgroundPattern,
+            request.Type);
+
+        if (request.Type == NoteType.Checklist && request.ChecklistItems is not null)
+        {
+            note.ReplaceChecklistItems(
+                request.ChecklistItems
+                    .Where(i => i is not null)
+                    .Select(i => (i.Text, i.IsChecked)),
+                now);
+        }
 
         if (categoryIds.Length > 0)
         {
@@ -264,6 +281,7 @@ public sealed class NoteService : INoteService
             includeCategories: true,
             includeDeleted: false,
             asNoTracking: false,
+            includeChecklistItems: true,
             cancellationToken: cancellationToken);
 
         if (note is null)
@@ -278,7 +296,18 @@ public sealed class NoteService : INoteService
         }
 
         var now = _dateTimeProvider.UtcNow;
-        note.UpdateDetails(request.Title, request.Description, request.Priority, now);
+        var description = request.Type == NoteType.Checklist ? null : request.Description;
+        note.UpdateDetails(request.Title, description, request.Priority, now);
+        note.UpdateType(request.Type, now);
+        if (request.Type == NoteType.Checklist)
+        {
+            note.ReplaceChecklistItems(
+                (request.ChecklistItems ?? Array.Empty<ChecklistItemInput>())
+                    .Where(i => i is not null)
+                    .Select(i => (i.Text, i.IsChecked)),
+                now);
+        }
+
         note.UpdateAppearance(request.Color, request.BackgroundPattern, now);
         note.UpdateCategories(categoryIds, now);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -416,6 +445,51 @@ public sealed class NoteService : INoteService
         }
 
         return Result.Success();
+    }
+
+    public async Task<Result<bool>> ToggleChecklistItemAsync(
+        Guid noteId,
+        Guid itemId,
+        bool isChecked,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Result<bool>.Forbidden(UnauthenticatedMessage);
+        }
+
+        if (noteId == Guid.Empty || itemId == Guid.Empty)
+        {
+            return Result<bool>.NotFound(NoteNotFoundMessage);
+        }
+
+        var note = await _noteRepository.GetByIdAsync(
+            noteId,
+            userId,
+            includeCategories: false,
+            includeDeleted: false,
+            asNoTracking: false,
+            includeChecklistItems: true,
+            cancellationToken: cancellationToken);
+
+        if (note is null)
+        {
+            return Result<bool>.NotFound(NoteNotFoundMessage);
+        }
+
+        if (note.Type != NoteType.Checklist)
+        {
+            return Result<bool>.ValidationFailure(new[] { "Esta nota não é uma lista." });
+        }
+
+        var toggled = note.ToggleChecklistItem(itemId, isChecked, _dateTimeProvider.UtcNow);
+        if (!toggled)
+        {
+            return Result<bool>.NotFound("Item da lista não encontrado.");
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result<bool>.Success(isChecked);
     }
 
     public async Task<Result> PinAsync(Guid id, CancellationToken cancellationToken = default)
@@ -684,6 +758,20 @@ public sealed class NoteService : INoteService
             .ToArray();
     }
 
+    private static IReadOnlyList<NoteChecklistItemDto> MapChecklistItems(Note note)
+    {
+        if (note.ChecklistItems.Count == 0)
+        {
+            return Array.Empty<NoteChecklistItemDto>();
+        }
+
+        return note.ChecklistItems
+            .OrderBy(i => i.IsChecked)
+            .ThenBy(i => i.SortOrder)
+            .Select(i => new NoteChecklistItemDto(i.Id, i.Text, i.IsChecked, i.SortOrder))
+            .ToArray();
+    }
+
     private static TrashNoteItemDto MapTrashItem(Note note)
     {
         return new TrashNoteItemDto(
@@ -695,7 +783,9 @@ public sealed class NoteService : INoteService
             note.UpdatedAtUtc,
             MapCategories(note),
             note.Color,
-            note.BackgroundPattern);
+            note.BackgroundPattern,
+            note.Type,
+            MapChecklistItems(note));
     }
 
     private static int ResolveEffectivePage(int requestedPage, int pageSize, int totalCount)

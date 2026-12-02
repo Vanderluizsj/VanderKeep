@@ -7,7 +7,7 @@
 ## Status geral
 
 - **Status do MVP:** **Todas as fases do MVP (Fases 0 a 6) concluídas e aprovadas em auditoria técnica independente!**
-- **Build e Testes (Release):** **0 avisos, 0 erros** — **170/170 testes aprovados** (`77` unitários + `93` de integração contra SQL Server real `VKeeperDb_Test`).
+- **Build e Testes (Release):** **0 avisos, 0 erros** — **174/174 testes aprovados** (`79` unitários + `95` de integração contra SQL Server real `VKeeperDb_Test`).
 - **Repositório remoto:** `origin` configurado em `https://github.com/Vanderluizsj/VanderKeep.git` com pipeline unificado CI/CD em `.github/workflows/main_vkeeper.yml` (Azure App Service `vkeeper` + Azure SQL via OIDC e EF Core Migration Bundle — `ADR-15` aprovada).
 
 ---
@@ -63,6 +63,11 @@
 - **Domínio e Persistência (`ADR-22`):** `NoteSortBy.ManualOrder`, propriedade `SortOrder` (default `0`) e `UpdateSortOrder(int)` em `Note` (preservando `UpdatedAtUtc`), `INoteRepository.GetByIdsAsync`, ordenação `SortOrder ASC, UpdatedAtUtc DESC` e migration aditiva `20261202173722_AddNoteSortOrder` aplicada em `VKeeperDb`.
 - **Aplicação e Web:** caso de uso `ReorderNotes` (`ReorderNotesRequest`, `ReorderNotesValidator`, `NoteService.ReorderAsync`), `POST /Notes/Reorder` com proteção anti-CSRF via header `RequestVerificationToken` (`Program.cs`) e validação estrita de propriedade/grupo (`Fixadas` vs `Outras`, ativas vs arquivadas), e Drag & Drop HTML5 nativo + reordenação por teclado na alça `⋮⋮` com reversão automática em caso de erro (`site.js`).
 
+### Melhoria de UX #4 (Entrega 3 pós-MVP) — Notas tipo Lista / Checklist + Ajustes de Navbar (Concluída em 2026-12-02)
+- **Polimentos de Navbar:** alinhamento do bloco de usuário (`Olá`, `Alterar senha`, `Sair`) à extrema direita (`ms-auto`) e substituição do ícone da marca por monograma **"V"** autoral do VKeeper (e ícone de documento em `Notas` na sidebar).
+- **Domínio e Persistência (`ADR-23`):** `NoteType` (`Text`/`Checklist`), entidade `NoteChecklistItem` (máx. 100 itens / 250 chars), métodos `UpdateType`, `ReplaceChecklistItems` e `ToggleChecklistItem` em `Note`, `NoteChecklistItemConfiguration` (`Cascade` para `Notes`, índice `(NoteId, SortOrder)`), busca textual incluindo itens de checklist e migration aditiva `20261202200013_AddNoteChecklist` aplicada em `VKeeperDb`.
+- **Aplicação e Web:** suporte completo a `Checklist` em `Create`/`Edit` (`_NoteChecklistEditor.cshtml` com atalho `Enter` para adicionar itens), atalhos `"Nova lista"`, prévia clicável nos cards (`_NoteCard.cshtml`), visão completa com contador em `Details.cshtml`, prévia somente leitura na `Lixeira` e endpoint `POST /Notes/ToggleChecklistItem` protegido por CSRF (`RequestVerificationToken`), `401` JSON e anti-IDOR.
+
 ---
 
 ## Testes executados
@@ -87,6 +92,7 @@
 - **Melhoria de UX #1 — Esqueci minha senha (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: `PublicBaseUrl`/`AllowedHosts`; 3 Médios: rate limiting, validação de secrets SMTP no workflow e cobertura de testes; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`149/149` testes em Release). Evolução incremental (Opção A + `EmailMasker` + Azure diagnostics) **Aprovada** em auditoria independente (`162/162` testes em Release).
 - **Melhoria de UX #2 — Entrega 1 Layout otimizado + Cores e Fundos (2026-12-02):** Rodada 1 Aprovado com ressalvas (5 Médios: `ModelState` em `UpdateAppearance`, invocação única da `SidebarViewComponent`, stacking context/consolidação de forms da paleta, acessibilidade WCAG e guarda de `SelectedCategoryIds`; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`165/165` testes em Release).
 - **Melhoria de UX #3 — Entrega 2 Arrastar e soltar / Drag & Drop (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: salto/colisão de `SortOrder = 0` em paginação/filtros; 4 Médios: `401`/redirect no `fetch`, serialização de requisições, cancelamento com `Escape` e cobertura de testes; 2 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`170/170` testes em Release).
+- **Melhoria de UX #4 — Entrega 3 Notas tipo Lista / Checklist + Ajustes de Navbar (2026-12-02):** Rodada 1 Reprovado (1 Crítico: `[Required]` implícito em `ChecklistItemFormViewModel.Text` bloqueando POST real de notas texto com linha oculta vazia; 4 Médios: badge duplicado em `Details`, link dentro de `role="button"`, guarda de `NoteType` em `ReplaceChecklistItems`/validators e cobertura de integração realista/anti-XSS; 5 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`174/174` testes em Release).
 
 ---
 

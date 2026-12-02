@@ -1,0 +1,85 @@
+@using VKeeper.Dominio.Entidades
+@using VKeeper.Dominio.Enums
+@using VKeeper.Web.ViewModels.Notes
+@model (NoteType Type, string? Description, List<ChecklistItemFormViewModel> ChecklistItems)
+@{
+    var items = Model.ChecklistItems.Count > 0
+        ? Model.ChecklistItems
+        : new List<ChecklistItemFormViewModel> { new() };
+    var isChecklist = Model.Type == NoteType.Checklist;
+}
+
+<div class="mb-3">
+    <span class="form-label d-block">Tipo de nota</span>
+    <div class="btn-group" role="group" aria-label="Tipo de nota">
+        <input type="radio"
+               class="btn-check"
+               name="Type"
+               id="noteTypeText"
+               value="@NoteType.Text"
+               checked="@(!isChecklist)"
+               data-vkeeper-note-type-radio />
+        <label class="btn btn-outline-primary btn-sm" for="noteTypeText">Nota de texto</label>
+
+        <input type="radio"
+               class="btn-check"
+               name="Type"
+               id="noteTypeChecklist"
+               value="@NoteType.Checklist"
+               checked="@isChecklist"
+               data-vkeeper-note-type-radio />
+        <label class="btn btn-outline-primary btn-sm" for="noteTypeChecklist">Lista (Checklist)</label>
+    </div>
+</div>
+
+<div class="mb-3 @(isChecklist ? "d-none" : "")" data-vkeeper-type-panel="Text">
+    <label for="Description" class="form-label">Descrição</label>
+    <textarea id="Description"
+              name="Description"
+              class="form-control"
+              rows="6"
+              maxlength="@Note.MaxDescriptionLength"
+              placeholder="Detalhes opcionais da nota...">@Model.Description</textarea>
+</div>
+
+<div class="mb-3 @(isChecklist ? "" : "d-none")" data-vkeeper-type-panel="Checklist" data-vkeeper-checklist-editor data-max-items="@Note.MaxChecklistItems">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="form-label mb-0">Itens da lista</span>
+        <span class="small text-muted">Pressione Enter para adicionar o próximo item</span>
+    </div>
+
+    <div class="d-flex flex-column gap-2 mb-2" data-vkeeper-checklist-rows>
+        @for (var i = 0; i < items.Count; i++)
+        {
+            <div data-vkeeper-checklist-row>
+                <div class="input-group input-group-sm vk-checklist-row">
+                    <div class="input-group-text bg-white">
+                        <input class="form-check-input mt-0"
+                               type="checkbox"
+                               name="ChecklistItems[@i].IsChecked"
+                               value="true"
+                               checked="@items[i].IsChecked"
+                               aria-label="Marcar item @(i + 1) como concluído" />
+                    </div>
+                    <input type="text"
+                           class="form-control"
+                           name="ChecklistItems[@i].Text"
+                           value="@items[i].Text"
+                           maxlength="@NoteChecklistItem.MaxTextLength"
+                           placeholder="Ex.: Leite, Pão, Café..."
+                           aria-label="Texto do item @(i + 1)" />
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            data-vkeeper-checklist-remove
+                            title="Remover item @(i + 1)"
+                            aria-label="Remover item @(i + 1)">&times;</button>
+                </div>
+                @Html.ValidationMessage($"ChecklistItems[{i}].Text", null, new { @class = "text-danger small d-block mt-1" })
+            </div>
+        }
+    </div>
+
+    <button type="button" class="btn btn-outline-primary btn-sm" data-vkeeper-checklist-add>
+        + Adicionar item
+    </button>
+</div>

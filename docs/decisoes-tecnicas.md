@@ -69,8 +69,8 @@ VKeeper/
 ├── src/
 │   ├── VKeeper.Dominio/
 │   │   ├── Comum/                      # BaseEntity e tipos base do domínio
-│   │   ├── Entidades/                  # Note.cs, Category.cs, NoteCategory.cs
-│   │   ├── Enums/                      # NotePriority.cs, NoteSortBy.cs, NoteColor.cs, NoteBackgroundPattern.cs
+│   │   ├── Entidades/                  # Note.cs, NoteChecklistItem.cs, Category.cs, NoteCategory.cs
+│   │   ├── Enums/                      # NotePriority.cs, NoteSortBy.cs, NoteColor.cs, NoteBackgroundPattern.cs, NoteType.cs
 │   │   ├── Excecoes/                   # DomainException.cs e exceções específicas
 │   │   └── Interfaces/                 # INoteRepository.cs, ICategoryRepository.cs, IUnitOfWork.cs
 │   ├── VKeeper.Aplicacao/
@@ -164,7 +164,8 @@ flowchart TD
   - `Guid Id`
   - `Guid UserId`
   - `string Title` *(obrigatório, máx. 150)*
-  - `string? Description` *(opcional, máx. 5.000)*
+  - `string? Description` *(opcional, máx. 5.000 — nulo quando `Type == Checklist`)*
+  - `NoteType Type` *(padrão `Text` — `Text` ou `Checklist`)*
   - `NotePriority Priority`
   - `NoteColor Color` *(padrão `Default` — paleta curada de 10 cores suaves)*
   - `NoteBackgroundPattern BackgroundPattern` *(padrão `None` — 6 padrões sutis CSS/SVG)*
@@ -179,6 +180,17 @@ flowchart TD
     - `UpdateDetails(title, description, priority, utcNow)` *(rejeita se `IsDeleted`)*
     - `UpdateAppearance(color, backgroundPattern, utcNow)` *(rejeita se `IsDeleted` ou enum inválido; no-op preserva `UpdatedAtUtc`)*
     - `UpdateSortOrder(sortOrder)` *(rejeita negativo ou `IsDeleted`; preserva `UpdatedAtUtc`)*
+    - `UpdateType(type, utcNow)` *(alterna entre `Text` e `Checklist`, limpando itens ao voltar para `Text`)*
+    - `ReplaceChecklistItems(items, utcNow)` *(máx. 100 itens, cada um até 250 chars; rejeita se `IsDeleted`)*
+    - `ToggleChecklistItem(itemId, isChecked, utcNow)` *(marca/desmarca item individual; rejeita se `IsDeleted`)*
+
+- **`NoteChecklistItem` (Entidade filha de `Note`):**
+  - `Guid Id` *(UUID v7)*
+  - `Guid NoteId` *(FK com `DeleteBehavior.Cascade` para `Notes`)*
+  - `string Text` *(obrigatório, máx. 250)*
+  - `bool IsChecked`
+  - `int SortOrder`
+  - `DateTime CreatedAtUtc`, `DateTime UpdatedAtUtc`.
     - `UpdateCategories(categoryIds, utcNow)` *(rejeita se `IsDeleted`; impede duplicatas)*
     - `Pin(utcNow)` *(rejeita se `IsArchived` ou `IsDeleted`)*
     - `Unpin(utcNow)` *(rejeita se `IsDeleted`)*
@@ -385,6 +397,7 @@ erDiagram
 | **ADR-20** | Recuperação de senha ("Esqueci minha senha") com token `Base64Url` do Identity (validade de 1 hora, `userId` sem PII na URL, `Email:PublicBaseUrl` + `AllowedHosts` via `defaultHostName` contra Host Header Injection, rate limiting por IP, anti-enumeração, pré-preenchimento do e-mail via `sessionStorage` + mascaramento `EmailMasker` na confirmação, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e limpeza de lockout apenas após sucesso), envio SMTP via `MailKit` (`IEmailService` / `SmtpEmailService`) com fallback para log restrito a `Development` e diagnóstico de logs Azure (`AddAzureWebAppDiagnostics`) | `Aprovada` |
 | **ADR-21** | Evolução visual e de aparência das notas (Entrega 1 pós-MVP): layout otimizado inspirado no Google Keep preservando a identidade VKeeper (topbar escura `bg-dark` com busca global, sidebar lateral colapsável via `SidebarViewComponent` com atalhos diretos de categorias, criação rápida inline e grid até 4 colunas com separação `Fixadas`/`Outras`) + propriedades `NoteColor` e `NoteBackgroundPattern` (cores suaves + padrões CSS/SVG compatíveis com CSP, migration `AddNoteAppearance`) | `Aprovada` |
 | **ADR-22** | Arrastar e soltar / Reordenação manual de notas (Entrega 2 pós-MVP): coluna `SortOrder` (default `0`, migration `AddNoteSortOrder`), `NoteSortBy.ManualOrder` como ordenação padrão (desempate por `UpdatedAtUtc DESC` para notas não reordenadas), endpoint interno `POST /Notes/Reorder` protegido por CSRF via header `RequestVerificationToken` e validação de propriedade/grupo (sem API separada), e Drag & Drop HTML5 nativo + suporte a teclado em `site.js` com reversão automática em falha | `Aprovada` |
+| **ADR-23** | Notas tipo Lista / Checklist (Entrega 3 pós-MVP): enum `NoteType` (`Text`/`Checklist`), entidade `NoteChecklistItem` (máx. 100 itens / 250 chars, migration `AddNoteChecklist` com FK `Cascade` para `Notes`), inclusão de itens na busca textual (`RF22`), editor interativo sem script inline (`_NoteChecklistEditor.cshtml`) e marcação instantânea via `POST /Notes/ToggleChecklistItem` protegido por CSRF (`RequestVerificationToken`) e anti-IDOR | `Aprovada` |
 
 ---
 
