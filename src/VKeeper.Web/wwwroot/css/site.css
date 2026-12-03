@@ -204,6 +204,12 @@ html {
   box-shadow: 0 4px 12px rgba(60, 64, 67, 0.16) !important;
 }
 
+.note-card:has(.vk-card-action-btn:hover),
+.note-card:has(.vk-card-action-btn:focus-visible) {
+  position: relative;
+  z-index: 20;
+}
+
 .note-card:has(.dropdown-menu.show) {
   position: relative;
   z-index: 1055;
@@ -221,6 +227,120 @@ html {
 .note-card-actions .dropdown-menu {
   z-index: 1050;
   min-width: 250px;
+}
+
+/* Compact icon action bar with pure-CSS tooltips (CSP-safe) */
+.vk-card-action-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background-color: transparent;
+  color: #495057;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vk-card-action-btn:hover,
+.vk-card-action-btn:focus-visible {
+  background-color: rgba(33, 37, 41, 0.09);
+  color: #212529;
+  outline: none;
+}
+
+.vk-card-action-btn:focus-visible {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #258cfb;
+}
+
+.vk-card-action-btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.vk-card-action-primary:hover,
+.vk-card-action-primary:focus-visible {
+  background-color: rgba(13, 110, 253, 0.12);
+  color: #0a58ca;
+}
+
+.vk-card-action-pinned {
+  color: #b45309;
+}
+
+.vk-card-action-pinned:hover,
+.vk-card-action-pinned:focus-visible {
+  background-color: rgba(251, 188, 4, 0.22);
+  color: #92400e;
+}
+
+.vk-card-action-success:hover,
+.vk-card-action-success:focus-visible {
+  background-color: rgba(25, 135, 84, 0.14);
+  color: #146c43;
+}
+
+.vk-card-action-danger:hover,
+.vk-card-action-danger:focus-visible {
+  background-color: rgba(220, 53, 69, 0.12);
+  color: #b02a37;
+}
+
+.vk-card-action-btn[data-vk-tooltip]::after {
+  content: attr(data-vk-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-2px);
+  background-color: #2b3035;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease 0.08s, transform 0.12s ease 0.08s;
+  z-index: 1040;
+}
+
+.vk-card-action-btn.vk-tooltip-start[data-vk-tooltip]::after {
+  left: 0;
+  transform: translateY(-2px);
+}
+
+.vk-card-action-btn.vk-tooltip-end[data-vk-tooltip]::after {
+  left: auto;
+  right: 0;
+  transform: translateY(-2px);
+}
+
+.vk-card-action-btn[data-vk-tooltip]:hover::after,
+.vk-card-action-btn[data-vk-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.vk-card-action-btn.vk-tooltip-start[data-vk-tooltip]:hover::after,
+.vk-card-action-btn.vk-tooltip-start[data-vk-tooltip]:focus-visible::after,
+.vk-card-action-btn.vk-tooltip-end[data-vk-tooltip]:hover::after,
+.vk-card-action-btn.vk-tooltip-end[data-vk-tooltip]:focus-visible::after {
+  transform: translateY(0);
+}
+
+.vk-card-action-btn[aria-expanded="true"]::after {
+  opacity: 0 !important;
+  visibility: hidden !important;
 }
 
 .note-description {

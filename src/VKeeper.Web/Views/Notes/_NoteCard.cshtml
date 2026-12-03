@@ -130,19 +130,36 @@
             </div>
         </div>
 
-        <div class="card-footer bg-transparent border-top-0 px-3 pt-0 pb-3 position-relative note-card-actions">
-            <div class="d-flex flex-wrap align-items-center gap-1">
-                <a asp-action="Edit" asp-route-id="@note.Id" class="btn btn-outline-primary btn-sm">Editar</a>
+        <div class="card-footer bg-transparent border-top-0 px-3 pt-0 pb-2 position-relative note-card-actions">
+            <div class="d-flex align-items-center gap-1">
+                <a asp-action="Edit"
+                   asp-route-id="@note.Id"
+                   class="vk-card-action-btn vk-card-action-primary vk-tooltip-start"
+                   data-vk-tooltip="Editar"
+                   aria-label="Editar">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487a2.1 2.1 0 1 1 2.97 2.97L8.5 18.79 4 20l1.21-4.5L16.862 4.487Z" />
+                    </svg>
+                    <span class="visually-hidden">Editar</span>
+                </a>
 
                 <div class="dropdown d-inline">
-                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                    <button class="vk-card-action-btn"
                             type="button"
                             id="@paletteMenuId"
                             data-bs-toggle="dropdown"
                             data-bs-auto-close="outside"
                             aria-expanded="false"
-                            title="Alterar cor e fundo">
-                        Cor
+                            data-vk-tooltip="Cor e fundo"
+                            aria-label="Cor e fundo">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h2.5A5.5 5.5 0 0 0 21 7.5 4.5 4.5 0 0 0 16.5 3H12Z" />
+                            <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+                            <circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+                            <circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+                            <circle cx="7.5" cy="14.5" r="1" fill="currentColor" stroke="none" />
+                        </svg>
+                        <span class="visually-hidden">Cor e fundo</span>
                     </button>
                     <div class="dropdown-menu p-3 shadow-sm" aria-labelledby="@paletteMenuId">
                         <div class="small fw-semibold text-muted mb-2">Cor da nota</div>
@@ -188,8 +205,14 @@
                     <a asp-action="Details"
                        asp-route-id="@note.Id"
                        asp-fragment="colaboradores"
-                       class="btn btn-outline-secondary btn-sm"
-                       title="Gerenciar colaboradores">Compartilhar</a>
+                       class="vk-card-action-btn"
+                       data-vk-tooltip="Colaboradores"
+                       aria-label="Colaboradores">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19a6 6 0 0 0-12 0M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM19 8v6m3-3h-6" />
+                        </svg>
+                        <span class="visually-hidden">Colaboradores</span>
+                    </a>
 
                     @if (!Model.IsArchivedView)
                     {
@@ -197,40 +220,88 @@
                         {
                             <form asp-action="Unpin" asp-route-id="@note.Id" method="post" class="d-inline">
                                 <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                                <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                                <button type="submit"
+                                        class="vk-card-action-btn vk-card-action-pinned"
+                                        data-vk-tooltip="Desafixar"
+                                        aria-label="Desafixar">
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M15 3H9v2l1.5 1.5V11L8 13.5V15h3.25v6h1.5v-6H16v-1.5L13.5 11V6.5L15 5V3Z" />
+                                    </svg>
+                                    <span class="visually-hidden">Desafixar</span>
+                                </button>
                             </form>
                         }
                         else
                         {
                             <form asp-action="Pin" asp-route-id="@note.Id" method="post" class="d-inline">
                                 <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                                <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                                <button type="submit"
+                                        class="vk-card-action-btn"
+                                        data-vk-tooltip="Fixar"
+                                        aria-label="Fixar">
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 4h6m-5 0v5.5L7.5 13h9L14 9.5V4m-2 9v7" />
+                                    </svg>
+                                    <span class="visually-hidden">Fixar</span>
+                                </button>
                             </form>
                         }
 
                         <form asp-action="Archive" asp-route-id="@note.Id" method="post" class="d-inline">
                             <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                            <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
+                            <button type="submit"
+                                    class="vk-card-action-btn"
+                                    data-vk-tooltip="Arquivar"
+                                    aria-label="Arquivar">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v3H4V4Zm1 3v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7M12 10v6m0 0-2.5-2.5M12 16l2.5-2.5" />
+                                </svg>
+                                <span class="visually-hidden">Arquivar</span>
+                            </button>
                         </form>
                     }
                     else
                     {
                         <form asp-action="Unarchive" asp-route-id="@note.Id" method="post" class="d-inline">
                             <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                            <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
+                            <button type="submit"
+                                    class="vk-card-action-btn vk-card-action-success"
+                                    data-vk-tooltip="Desarquivar"
+                                    aria-label="Desarquivar">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v3H4V4Zm1 3v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7M12 16v-6m0 0-2.5 2.5M12 10l2.5 2.5" />
+                                </svg>
+                                <span class="visually-hidden">Desarquivar</span>
+                            </button>
                         </form>
                     }
 
                     <form asp-action="MoveToTrash" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
                         <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                        <button type="submit" class="btn btn-outline-danger btn-sm">Lixeira</button>
+                        <button type="submit"
+                                class="vk-card-action-btn vk-card-action-danger vk-tooltip-end"
+                                data-vk-tooltip="Mover para lixeira"
+                                aria-label="Mover para lixeira">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+                            </svg>
+                            <span class="visually-hidden">Lixeira</span>
+                        </button>
                     </form>
                 }
                 else
                 {
                     <form asp-action="LeaveShared" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
                         <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                        <button type="submit" class="btn btn-outline-danger btn-sm">Sair</button>
+                        <button type="submit"
+                                class="vk-card-action-btn vk-card-action-danger vk-tooltip-end"
+                                data-vk-tooltip="Sair da nota"
+                                aria-label="Sair da nota compartilhada">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9m-3-9h9m0 0-3-3m3 3-3 3" />
+                            </svg>
+                            <span class="visually-hidden">Sair</span>
+                        </button>
                     </form>
                 }
             </div>
