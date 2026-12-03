@@ -4,12 +4,16 @@
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
     var isArchivedPage = currentController == "Notes" && currentAction == "Archived";
-    var isNotesListPage = currentController == "Notes" && (currentAction == "Index" || currentAction == "Archived");
-    var searchAction = isArchivedPage ? "Archived" : "Index";
+    var isSharedPage = currentController == "Notes" && currentAction == "Shared";
+    var isNotesListPage = currentController == "Notes" && (currentAction == "Index" || currentAction == "Archived" || currentAction == "Shared");
+    var searchAction = isArchivedPage ? "Archived" : (isSharedPage ? "Shared" : "Index");
     var currentSearchTerm = isNotesListPage ? Context.Request.Query["searchTerm"].ToString() : string.Empty;
-    var currentCategoryId = isNotesListPage ? Context.Request.Query["categoryId"].ToString() : string.Empty;
+    var currentCategoryId = isNotesListPage && !isSharedPage ? Context.Request.Query["categoryId"].ToString() : string.Empty;
     var currentPriority = isNotesListPage ? Context.Request.Query["priority"].ToString() : string.Empty;
     var currentSortBy = isNotesListPage ? Context.Request.Query["sortBy"].ToString() : string.Empty;
+    var searchPlaceholder = isArchivedPage
+        ? "Pesquisar notas arquivadas..."
+        : (isSharedPage ? "Pesquisar notas compartilhadas..." : "Pesquisar notas...");
 }
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -85,7 +89,7 @@
                                name="searchTerm"
                                value="@currentSearchTerm"
                                class="form-control vk-search-input border-0 bg-transparent shadow-none py-1 px-1"
-                               placeholder="@(isArchivedPage ? "Pesquisar notas arquivadas..." : "Pesquisar notas...")"
+                               placeholder="@searchPlaceholder"
                                aria-label="Pesquisar notas" />
                         @if (!string.IsNullOrWhiteSpace(currentSearchTerm))
                         {

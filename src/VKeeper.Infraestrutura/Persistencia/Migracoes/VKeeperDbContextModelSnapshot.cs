@@ -304,6 +304,67 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("NoteChecklistItems", (string)null);
                 });
 
+            modelBuilder.Entity("VKeeper.Dominio.Entidades.NoteCollaborator", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("InvitationToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("InvitedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitationToken")
+                        .IsUnique()
+                        .HasDatabaseName("UX_NoteCollaborators_InvitationToken");
+
+                    b.HasIndex("InvitedByUserId");
+
+                    b.HasIndex("NormalizedEmail")
+                        .HasDatabaseName("IX_NoteCollaborators_NormalizedEmail_Pending")
+                        .HasFilter("[UserId] IS NULL");
+
+                    b.HasIndex("NoteId", "NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UX_NoteCollaborators_NoteId_NormalizedEmail");
+
+                    b.HasIndex("UserId", "NoteId")
+                        .HasDatabaseName("IX_NoteCollaborators_UserId_NoteId")
+                        .HasFilter("[UserId] IS NOT NULL");
+
+                    b.ToTable("NoteCollaborators", (string)null);
+                });
+
             modelBuilder.Entity("VKeeper.Infraestrutura.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -472,6 +533,28 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VKeeper.Dominio.Entidades.NoteCollaborator", b =>
+                {
+                    b.HasOne("VKeeper.Infraestrutura.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("InvitedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VKeeper.Dominio.Entidades.Note", "Note")
+                        .WithMany("Collaborators")
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VKeeper.Infraestrutura.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Note");
+                });
+
             modelBuilder.Entity("VKeeper.Dominio.Entidades.Category", b =>
                 {
                     b.Navigation("NoteCategories");
@@ -480,6 +563,8 @@ namespace VKeeper.Infraestrutura.Persistencia.Migracoes
             modelBuilder.Entity("VKeeper.Dominio.Entidades.Note", b =>
                 {
                     b.Navigation("ChecklistItems");
+
+                    b.Navigation("Collaborators");
 
                     b.Navigation("NoteCategories");
                 });

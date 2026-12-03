@@ -66,6 +66,9 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.Navigation(n => n.ChecklistItems)
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.Navigation(n => n.Collaborators)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(n => new { n.UserId, n.IsDeleted, n.IsArchived, n.IsPinned, n.UpdatedAtUtc })
             .HasDatabaseName("IX_Notes_User_State_Pinned_UpdatedAt");
 

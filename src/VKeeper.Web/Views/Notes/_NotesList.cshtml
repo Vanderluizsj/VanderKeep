@@ -2,26 +2,27 @@
 @using VKeeper.Web.Servicos
 @model VKeeper.Web.ViewModels.Notes.NoteListViewModel
 @{
-    var listAction = Model.IsArchivedView ? "Archived" : "Index";
+    var listAction = Model.IsArchivedView ? "Archived" : (Model.IsSharedView ? "Shared" : "Index");
     var currentUrl = Context.Request.Path + Context.Request.QueryString;
-    var selectedCategoryName = Model.Filter.CategoryId.HasValue
+    var selectedCategoryName = !Model.IsSharedView && Model.Filter.CategoryId.HasValue
         ? Model.AvailableCategories.FirstOrDefault(c => c.Id == Model.Filter.CategoryId.Value)?.Title
         : null;
-    var pinnedNotes = !Model.IsArchivedView
+    var pinnedNotes = !Model.IsArchivedView && !Model.IsSharedView
         ? Model.Notes.Items.Where(n => n.IsPinned).ToList()
         : new List<VKeeper.Aplicacao.Notas.ListarNotas.NoteListItemDto>();
-    var otherNotes = !Model.IsArchivedView
+    var otherNotes = !Model.IsArchivedView && !Model.IsSharedView
         ? Model.Notes.Items.Where(n => !n.IsPinned).ToList()
         : Model.Notes.Items.ToList();
-    var isManualOrder = Model.Filter.SortBy == NoteSortBy.ManualOrder;
+    var isManualOrder = !Model.IsSharedView && Model.Filter.SortBy == NoteSortBy.ManualOrder;
     var canReorderPinned = isManualOrder && pinnedNotes.Count > 1;
     var canReorderOthers = isManualOrder && otherNotes.Count > 1;
     var showReorderControls = canReorderPinned || canReorderOthers;
     var reorderUrl = Url.Action("Reorder", "Notes");
+    var hasAnyNotesToRender = Model.Notes.Items.Count > 0 || Model.SharedNotes.Count > 0;
 }
 
 <section>
-    @if (!Model.IsArchivedView)
+    @if (!Model.IsArchivedView && !Model.IsSharedView)
     {
         <div class="vk-quick-note-wrap mx-auto mb-3">
             <div class="card vk-quick-note-trigger bg-white shadow-sm px-3 py-2 d-flex flex-row align-items-center justify-content-between gap-2"
@@ -124,6 +125,10 @@
                 {
                     @:Notas arquivadas
                 }
+                else if (Model.IsSharedView)
+                {
+                    @:Compartilhadas comigo
+                }
                 else if (!string.IsNullOrWhiteSpace(selectedCategoryName))
                 {
                     @selectedCategoryName
@@ -151,13 +156,16 @@
             {
                 <input type="hidden" name="searchTerm" value="@Model.Filter.SearchTerm" />
             }
-            <select id="categoryId" name="categoryId" class="form-select form-select-sm w-auto" aria-label="Filtrar por categoria">
-                <option value="">Todas as categorias</option>
-                @foreach (var category in Model.AvailableCategories)
-                {
-                    <option value="@category.Id" selected="@(Model.Filter.CategoryId == category.Id)">@category.Title</option>
-                }
-            </select>
+            @if (!Model.IsSharedView)
+            {
+                <select id="categoryId" name="categoryId" class="form-select form-select-sm w-auto" aria-label="Filtrar por categoria">
+                    <option value="">Todas as categorias</option>
+                    @foreach (var category in Model.AvailableCategories)
+                    {
+                        <option value="@category.Id" selected="@(Model.Filter.CategoryId == category.Id)">@category.Title</option>
+                    }
+                </select>
+            }
 
             <select id="priority" name="priority" class="form-select form-select-sm w-auto" aria-label="Filtrar por prioridade">
                 <option value="">Prioridade: Todas</option>
@@ -168,7 +176,10 @@
             </select>
 
             <select id="sortBy" name="sortBy" class="form-select form-select-sm w-auto" aria-label="Ordenar notas">
-                <option value="@NoteSortBy.ManualOrder" selected="@(Model.Filter.SortBy == NoteSortBy.ManualOrder)">Ordem personalizada</option>
+                @if (!Model.IsSharedView)
+                {
+                    <option value="@NoteSortBy.ManualOrder" selected="@(Model.Filter.SortBy == NoteSortBy.ManualOrder)">Ordem personalizada</option>
+                }
                 <option value="@NoteSortBy.UpdatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.UpdatedAtDesc)">Última atualização</option>
                 <option value="@NoteSortBy.CreatedAtDesc" selected="@(Model.Filter.SortBy == NoteSortBy.CreatedAtDesc)">Mais recentes</option>
                 <option value="@NoteSortBy.PriorityDesc" selected="@(Model.Filter.SortBy == NoteSortBy.PriorityDesc)">Maior prioridade</option>
@@ -182,7 +193,7 @@
                 <a asp-action="@listAction" class="btn btn-outline-secondary btn-sm">Limpar filtros</a>
             }
 
-            @if (!Model.IsArchivedView)
+            @if (!Model.IsArchivedView && !Model.IsSharedView)
             {
                 <a asp-action="Create" asp-route-type="@NoteType.Checklist" asp-route-categoryId="@Model.Filter.CategoryId" class="btn btn-outline-primary btn-sm">Nova lista</a>
                 <a asp-action="Create" asp-route-categoryId="@Model.Filter.CategoryId" class="btn btn-primary btn-sm">Nova nota</a>
@@ -190,7 +201,7 @@
         </form>
     </div>
 
-    @if (Model.Notes.Items.Count == 0)
+    @if (!hasAnyNotesToRender)
     {
         <div class="card border-0 shadow-sm">
             <div class="card-body p-5 text-center">
@@ -205,6 +216,12 @@
                     <h2 class="h5 fw-semibold mb-2">Nenhuma nota arquivada</h2>
                     <p class="text-muted mb-4">Notas arquivadas aparecem aqui para manter sua lista principal sempre limpa.</p>
                     <a asp-action="Index" class="btn btn-outline-primary">Voltar às notas ativas</a>
+                }
+                else if (Model.IsSharedView)
+                {
+                    <h2 class="h5 fw-semibold mb-2">Nenhuma nota compartilhada com você</h2>
+                    <p class="text-muted mb-4">Quando alguém adicionar seu e-mail como colaborador em uma nota, ela aparecerá aqui automaticamente.</p>
+                    <a asp-action="Index" class="btn btn-outline-primary">Voltar às minhas notas</a>
                 }
                 else
                 {
@@ -327,6 +344,28 @@
                     }
                 </ul>
             </nav>
+        }
+
+        @if (!Model.IsArchivedView && !Model.IsSharedView && Model.SharedNotes.Count > 0)
+        {
+            <div class="@(Model.Notes.Items.Count > 0 ? "mt-4 pt-3 border-top" : "")">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="vk-section-heading text-uppercase fw-semibold mb-0">
+                        Compartilhadas comigo (@Model.SharedNotesTotalCount)
+                    </div>
+                    <a asp-action="Shared" class="small text-decoration-none">
+                        @(Model.SharedNotesTotalCount > Model.SharedNotes.Count
+                            ? $"Ver todas ({Model.SharedNotesTotalCount})"
+                            : "Abrir seção Compartilhadas")
+                    </a>
+                </div>
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+                    @foreach (var sharedNote in Model.SharedNotes)
+                    {
+                        <partial name="_NoteCard" model="(sharedNote, false, currentUrl, false)" />
+                    }
+                </div>
+            </div>
         }
     }
 </section>

@@ -1,0 +1,36 @@
+@model VKeeper.Web.ViewModels.Invites.WrongAccountInviteViewModel
+@{
+    ViewData["Title"] = "Convite para outra conta";
+}
+
+<section class="py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4 text-center">
+                    <div class="mb-3 text-primary">
+                        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-10 9a6 6 0 0 1 12 0M19 8v6m3-3h-6" />
+                        </svg>
+                    </div>
+                    <h1 class="h4 fw-bold mb-2">Este convite pertence a outro e-mail</h1>
+                    <p class="text-muted mb-3">
+                        Você está conectado atualmente como <strong>@Model.MaskedCurrentEmail</strong>, mas este convite foi enviado para
+                        <strong>@Model.MaskedInvitedEmail</strong>.
+                    </p>
+                    <p class="small text-muted mb-4">
+                        Para abrir a nota compartilhada, saia da conta atual e entre ou crie uma conta com o e-mail convidado.
+                    </p>
+
+                    <div class="d-flex justify-content-center flex-wrap gap-2">
+                        <form asp-controller="Invites" asp-action="SwitchAccount" method="post" class="d-inline">
+                            <input type="hidden" name="token" value="@Model.Token" />
+                            <button type="submit" class="btn btn-primary">Sair e continuar com o convite</button>
+                        </form>
+                        <a asp-controller="Notes" asp-action="Index" class="btn btn-outline-secondary">Voltar às minhas notas</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

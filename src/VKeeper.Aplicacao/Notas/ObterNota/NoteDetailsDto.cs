@@ -1,3 +1,4 @@
+using VKeeper.Aplicacao.Notas.Colaboradores;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Dominio.Enums;
 
@@ -16,4 +17,7 @@ public sealed record NoteDetailsDto(
     NoteColor Color = NoteColor.Default,
     NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None,
     NoteType Type = NoteType.Text,
-    IReadOnlyList<NoteChecklistItemDto>? ChecklistItems = null);
+    IReadOnlyList<NoteChecklistItemDto>? ChecklistItems = null,
+    bool IsOwner = true,
+    string? OwnerDisplayName = null,
+    IReadOnlyList<NoteCollaboratorDto>? Collaborators = null);

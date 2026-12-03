@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using VKeeper.Aplicacao.Comum;
+using VKeeper.Aplicacao.Notas.Colaboradores;
 using VKeeper.Infraestrutura.Identity;
 using VKeeper.Infraestrutura.Servicos;
 using VKeeper.Web.Servicos;
@@ -21,6 +22,7 @@ public sealed class AccountController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IEmailService _emailService;
+    private readonly INoteCollaboratorService _collaboratorService;
     private readonly EmailSettings _emailSettings;
     private readonly ILogger<AccountController> _logger;
 
@@ -28,12 +30,14 @@ public sealed class AccountController : Controller
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         IEmailService emailService,
+        INoteCollaboratorService collaboratorService,
         IOptions<EmailSettings> emailSettings,
         ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _emailService = emailService;
+        _collaboratorService = collaboratorService;
         _emailSettings = emailSettings.Value;
         _logger = logger;
     }
@@ -47,15 +51,22 @@ public sealed class AccountController : Controller
             return RedirectToLocal(returnUrl);
         }
 
+        var invitedEmail = TempData["InvitedEmail"] as string;
+        if (!string.IsNullOrWhiteSpace(invitedEmail))
+        {
+            ViewData["IsInviteRegistration"] = true;
+        }
+
         return View(new RegisterViewModel
         {
+            Email = invitedEmail ?? string.Empty,
             ReturnUrl = SanitizeReturnUrl(returnUrl)
         });
     }
 
     [HttpPost]
     [AllowAnonymous]
-    public async Task<IActionResult> Register(RegisterViewModel model)
+    public async Task<IActionResult> Register(RegisterViewModel model, CancellationToken cancellationToken = default)
     {
         model.ReturnUrl = SanitizePostedReturnUrl(model.ReturnUrl);
 
@@ -91,10 +102,20 @@ public sealed class AccountController : Controller
             return View(model);
         }
 
-        await _signInManager.SignInAsync(user, isPersistent: false);
-        _logger.LogInformation("New user account registered and signed in. UserId: {UserId}", user.Id);
+        var linkedInvitations = await _collaboratorService.LinkPendingInvitationsAsync(
+            user.Id,
+            normalizedEmail,
+            cancellationToken);
 
-        TempData["SuccessMessage"] = "Conta criada com sucesso! Bem-vindo ao VKeeper.";
+        await _signInManager.SignInAsync(user, isPersistent: false);
+        _logger.LogInformation(
+            "New user account registered and signed in. UserId: {UserId}, LinkedInvitations: {LinkedInvitations}",
+            user.Id,
+            linkedInvitations);
+
+        TempData["SuccessMessage"] = linkedInvitations > 0
+            ? "Conta criada com sucesso! Suas notas compartilhadas já estão disponíveis."
+            : "Conta criada com sucesso! Bem-vindo ao VKeeper.";
         return RedirectToLocal(model.ReturnUrl);
     }
 
@@ -115,7 +136,7 @@ public sealed class AccountController : Controller
 
     [HttpPost]
     [AllowAnonymous]
-    public async Task<IActionResult> Login(LoginViewModel model)
+    public async Task<IActionResult> Login(LoginViewModel model, CancellationToken cancellationToken = default)
     {
         model.ReturnUrl = SanitizePostedReturnUrl(model.ReturnUrl);
 
@@ -141,6 +162,11 @@ public sealed class AccountController : Controller
 
         if (signInResult.Succeeded)
         {
+            if (!string.IsNullOrWhiteSpace(user.Email))
+            {
+                await _collaboratorService.LinkPendingInvitationsAsync(user.Id, user.Email, cancellationToken);
+            }
+
             _logger.LogInformation("User signed in successfully. UserId: {UserId}", user.Id);
             return RedirectToLocal(model.ReturnUrl);
         }
@@ -374,19 +400,13 @@ public sealed class AccountController : Controller
     private string? BuildPasswordResetUrl(Guid userId, string encodedCode)
     {
         var routeValues = new { userId = userId.ToString("D"), code = encodedCode };
-
-        if (!string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl) &&
-            Uri.TryCreate(_emailSettings.PublicBaseUrl.Trim(), UriKind.Absolute, out var publicBaseUri) &&
-            (publicBaseUri.Scheme == Uri.UriSchemeHttp || publicBaseUri.Scheme == Uri.UriSchemeHttps))
-        {
-            var relativePath = Url.Action(nameof(ResetPassword), "Account", routeValues);
-            if (!string.IsNullOrWhiteSpace(relativePath))
-            {
-                return new Uri(publicBaseUri, relativePath).AbsoluteUri;
-            }
-        }
-
-        return Url.Action(nameof(ResetPassword), "Account", routeValues, Request.Scheme);
+        return PublicUrlBuilder.BuildAbsoluteUrl(
+            Url,
+            Request,
+            _emailSettings,
+            nameof(ResetPassword),
+            "Account",
+            routeValues);
     }
 
     private void SetNoStoreHeaders()

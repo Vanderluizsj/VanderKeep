@@ -1,3 +1,4 @@
+using VKeeper.Aplicacao.Notas.Colaboradores;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Dominio.Enums;
 
@@ -23,6 +24,10 @@ public sealed class NoteDetailsViewModel
 
     public bool IsArchived { get; init; }
 
+    public bool IsOwner { get; init; } = true;
+
+    public string? OwnerDisplayName { get; init; }
+
     public DateTime CreatedAtUtc { get; init; }
 
     public DateTime UpdatedAtUtc { get; init; }
@@ -32,4 +37,7 @@ public sealed class NoteDetailsViewModel
 
     public IReadOnlyList<NoteChecklistItemDto> ChecklistItems { get; init; } =
         Array.Empty<NoteChecklistItemDto>();
+
+    public IReadOnlyList<NoteCollaboratorDto> Collaborators { get; init; } =
+        Array.Empty<NoteCollaboratorDto>();
 }

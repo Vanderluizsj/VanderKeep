@@ -377,6 +377,75 @@ public sealed class NoteTests
         Assert.Throws<DomainException>(() => note.UpdateType(NoteType.Checklist, CreatedAt.AddMinutes(5)));
     }
 
+    [Fact]
+    public void Collaborators_ShouldEnforceInvariantsPermissionsAndLimits()
+    {
+        var ownerId = Guid.CreateVersion7();
+        var collabUserId = Guid.CreateVersion7();
+        var otherUserId = Guid.CreateVersion7();
+        var note = new Note(ownerId, "Lista compartilhada", "Desc", NotePriority.Medium, CreatedAt);
+
+        // Add pending collaborator (no account yet).
+        var pending = note.AddCollaborator("  Amigo@Exemplo.com  ", existingUserId: null, ownerId, CreatedAt.AddMinutes(1));
+        Assert.Equal("amigo@exemplo.com", pending.Email);
+        Assert.Equal("AMIGO@EXEMPLO.COM", pending.NormalizedEmail);
+        Assert.True(pending.IsPending);
+        Assert.Null(pending.UserId);
+        Assert.Null(pending.AcceptedAtUtc);
+        Assert.True(pending.InvitationToken.Length >= 40);
+        // Adding collaborator must not alter Note.UpdatedAtUtc.
+        Assert.Equal(CreatedAt, note.UpdatedAtUtc);
+
+        // Link pending collaborator to newly registered user (idempotent, blocks different user).
+        pending.LinkUser(collabUserId, CreatedAt.AddMinutes(2));
+        Assert.False(pending.IsPending);
+        Assert.Equal(collabUserId, pending.UserId);
+        Assert.Equal(CreatedAt.AddMinutes(2), pending.AcceptedAtUtc);
+        pending.LinkUser(collabUserId, CreatedAt.AddMinutes(3));
+        Assert.Throws<DomainException>(() => pending.LinkUser(otherUserId, CreatedAt.AddMinutes(3)));
+
+        // Access helpers.
+        Assert.True(note.IsOwner(ownerId));
+        Assert.False(note.IsOwner(collabUserId));
+        Assert.True(note.IsCollaborator(collabUserId));
+        Assert.True(note.CanAccess(ownerId));
+        Assert.True(note.CanAccess(collabUserId));
+        Assert.False(note.CanAccess(otherUserId));
+
+        // Duplicate email, owner as collaborator, non-owner inviter, invalid email must throw.
+        Assert.Throws<DomainException>(() => note.AddCollaborator("AMIGO@exemplo.com", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("dono@exemplo.com", ownerId, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("outro@exemplo.com", null, collabUserId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("invalido", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("bad\r\n@exemplo.com", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("a,b@exemplo.com", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("a;b@exemplo.com", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("\"quoted\"@exemplo.com", null, ownerId, CreatedAt.AddMinutes(4)));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("<angle@exemplo.com>", null, ownerId, CreatedAt.AddMinutes(4)));
+
+        // MaxCollaborators limit (20).
+        for (var i = 1; i < Note.MaxCollaborators; i++)
+        {
+            note.AddCollaborator($"c{i}@exemplo.com", null, ownerId, CreatedAt.AddMinutes(5));
+        }
+        Assert.Equal(Note.MaxCollaborators, note.Collaborators.Count);
+        Assert.Throws<DomainException>(() => note.AddCollaborator("extra@exemplo.com", null, ownerId, CreatedAt.AddMinutes(6)));
+
+        // Remove by user (leave shared note) and remove by collaborator id.
+        Assert.True(note.RemoveCollaboratorByUser(collabUserId));
+        Assert.False(note.CanAccess(collabUserId));
+        var secondId = note.Collaborators.First().Id;
+        Assert.True(note.RemoveCollaborator(secondId));
+        Assert.False(note.RemoveCollaborator(Guid.Empty));
+
+        // Trash revokes CanAccess and blocks collaborator mutations.
+        note.MoveToTrash(CreatedAt.AddMinutes(7));
+        Assert.False(note.CanAccess(ownerId));
+        Assert.Throws<DomainException>(() => note.AddCollaborator("novo@exemplo.com", null, ownerId, CreatedAt.AddMinutes(8)));
+        Assert.Throws<DomainException>(() => note.RemoveCollaborator(secondId));
+        Assert.Throws<DomainException>(() => note.RemoveCollaboratorByUser(otherUserId));
+    }
+
     private static Note CreateSampleNote() =>
         new(Guid.CreateVersion7(), "Nota inicial", "Descrição inicial", NotePriority.Medium, CreatedAt);
 }

@@ -1,6 +1,7 @@
 using FluentValidation;
 using VKeeper.Aplicacao.Comum;
 using VKeeper.Aplicacao.Notas.AtualizarNota;
+using VKeeper.Aplicacao.Notas.Colaboradores;
 using VKeeper.Aplicacao.Notas.CriarNota;
 using VKeeper.Aplicacao.Notas.ListarNotas;
 using VKeeper.Aplicacao.Notas.Lixeira;
@@ -21,6 +22,7 @@ public sealed class NoteService : INoteService
 
     private readonly INoteRepository _noteRepository;
     private readonly ICategoryRepository _categoryRepository;
+    private readonly IUserLookupService _userLookupService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -31,6 +33,7 @@ public sealed class NoteService : INoteService
     public NoteService(
         INoteRepository noteRepository,
         ICategoryRepository categoryRepository,
+        IUserLookupService userLookupService,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
         IDateTimeProvider dateTimeProvider,
@@ -40,6 +43,7 @@ public sealed class NoteService : INoteService
     {
         _noteRepository = noteRepository;
         _categoryRepository = categoryRepository;
+        _userLookupService = userLookupService;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
@@ -90,11 +94,86 @@ public sealed class NoteService : INoteService
                 n.Color,
                 n.BackgroundPattern,
                 n.Type,
-                MapChecklistItems(n)))
+                MapChecklistItems(n),
+                IsOwner: true,
+                OwnerDisplayName: null,
+                CollaboratorCount: n.Collaborators.Count))
             .ToArray();
 
         return Result<PagedResult<NoteListItemDto>>.Success(
             new PagedResult<NoteListItemDto>(items, effectivePage, pageSize, totalCount));
+    }
+
+    public async Task<Result<PagedResult<NoteListItemDto>>> ListSharedAsync(
+        ListSharedNotesQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        if (!TryGetUserId(out var userId))
+        {
+            return Result<PagedResult<NoteListItemDto>>.Forbidden(UnauthenticatedMessage);
+        }
+
+        var pageNumber = Math.Max(1, query.PageNumber);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var filter = new SharedNoteQueryFilter(
+            UserId: userId,
+            SearchTerm: query.SearchTerm,
+            Priority: query.Priority,
+            SortBy: query.SortBy,
+            PageNumber: pageNumber,
+            PageSize: pageSize);
+
+        var (notes, totalCount) = await _noteRepository.ListSharedPagedAsync(filter, cancellationToken);
+        var effectivePage = ResolveEffectivePage(pageNumber, pageSize, totalCount);
+
+        var ownerIds = notes.Select(n => n.UserId).Distinct().ToArray();
+        var ownersById = ownerIds.Length > 0
+            ? await _userLookupService.GetByIdsAsync(ownerIds, cancellationToken)
+            : new Dictionary<Guid, UserSummaryDto>();
+
+        var items = notes
+            .Select(n =>
+            {
+                var ownerName = ownersById.TryGetValue(n.UserId, out var owner)
+                    ? owner.DisplayName
+                    : "Proprietário";
+
+                return new NoteListItemDto(
+                    n.Id,
+                    n.Title,
+                    BuildPreview(n.Description),
+                    n.Priority,
+                    IsPinned: false,
+                    n.IsArchived,
+                    n.CreatedAtUtc,
+                    n.UpdatedAtUtc,
+                    Array.Empty<NoteCategoryBadgeDto>(),
+                    n.Color,
+                    n.BackgroundPattern,
+                    n.Type,
+                    MapChecklistItems(n),
+                    IsOwner: false,
+                    OwnerDisplayName: ownerName,
+                    CollaboratorCount: n.Collaborators.Count);
+            })
+            .ToArray();
+
+        return Result<PagedResult<NoteListItemDto>>.Success(
+            new PagedResult<NoteListItemDto>(items, effectivePage, pageSize, totalCount));
+    }
+
+    public async Task<Result<int>> CountSharedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Result<int>.Forbidden(UnauthenticatedMessage);
+        }
+
+        var count = await _noteRepository.CountSharedWithUserAsync(userId, cancellationToken);
+        return Result<int>.Success(count);
     }
 
     public async Task<Result<PagedResult<TrashNoteItemDto>>> ListTrashAsync(
@@ -141,13 +220,13 @@ public sealed class NoteService : INoteService
             return Result<NoteDetailsDto>.NotFound(NoteNotFoundMessage);
         }
 
-        var note = await _noteRepository.GetByIdAsync(
+        var note = await _noteRepository.GetAccessibleByIdAsync(
             id,
             userId,
             includeCategories: true,
-            includeDeleted: false,
-            asNoTracking: true,
             includeChecklistItems: true,
+            includeCollaborators: true,
+            asNoTracking: true,
             cancellationToken: cancellationToken);
 
         if (note is null)
@@ -155,20 +234,59 @@ public sealed class NoteService : INoteService
             return Result<NoteDetailsDto>.NotFound(NoteNotFoundMessage);
         }
 
+        var isOwner = note.IsOwner(userId);
+        var relatedUserIds = new HashSet<Guid> { note.UserId };
+        foreach (var collaborator in note.Collaborators)
+        {
+            if (collaborator.UserId.HasValue)
+            {
+                relatedUserIds.Add(collaborator.UserId.Value);
+            }
+        }
+
+        var usersById = await _userLookupService.GetByIdsAsync(relatedUserIds, cancellationToken);
+        var ownerDisplayName = usersById.TryGetValue(note.UserId, out var ownerInfo)
+            ? ownerInfo.DisplayName
+            : "Proprietário";
+
+        var collaborators = note.Collaborators
+            .OrderBy(c => c.IsPending)
+            .ThenBy(c => c.CreatedAtUtc)
+            .Select(c =>
+            {
+                string? displayName = null;
+                if (c.UserId.HasValue && usersById.TryGetValue(c.UserId.Value, out var collabUser))
+                {
+                    displayName = collabUser.DisplayName;
+                }
+
+                return new NoteCollaboratorDto(
+                    c.Id,
+                    c.UserId,
+                    isOwner ? c.Email : (c.IsPending ? MaskEmail(c.Email) : string.Empty),
+                    displayName,
+                    c.IsPending,
+                    c.CreatedAtUtc);
+            })
+            .ToArray();
+
         return Result<NoteDetailsDto>.Success(new NoteDetailsDto(
             note.Id,
             note.Title,
             note.Description,
             note.Priority,
-            note.IsPinned,
+            IsPinned: isOwner && note.IsPinned,
             note.IsArchived,
             note.CreatedAtUtc,
             note.UpdatedAtUtc,
-            MapCategories(note),
+            isOwner ? MapCategories(note) : Array.Empty<NoteCategoryBadgeDto>(),
             note.Color,
             note.BackgroundPattern,
             note.Type,
-            MapChecklistItems(note)));
+            MapChecklistItems(note),
+            IsOwner: isOwner,
+            OwnerDisplayName: ownerDisplayName,
+            Collaborators: collaborators));
     }
 
     public async Task<Result<TrashNoteItemDto>> GetTrashItemByIdAsync(
@@ -275,13 +393,13 @@ public sealed class NoteService : INoteService
             return Result.ValidationFailure(validation.Errors.Select(e => e.ErrorMessage));
         }
 
-        var note = await _noteRepository.GetByIdAsync(
+        var note = await _noteRepository.GetAccessibleByIdAsync(
             request.Id,
             userId,
             includeCategories: true,
-            includeDeleted: false,
-            asNoTracking: false,
             includeChecklistItems: true,
+            includeCollaborators: true,
+            asNoTracking: false,
             cancellationToken: cancellationToken);
 
         if (note is null)
@@ -289,10 +407,15 @@ public sealed class NoteService : INoteService
             return Result.NotFound(NoteNotFoundMessage);
         }
 
-        var categoryIds = NormalizeCategoryIds(request.CategoryIds);
-        if (!await ValidateOwnedCategoriesAsync(categoryIds, userId, cancellationToken))
+        var isOwner = note.IsOwner(userId);
+        Guid[] categoryIds = Array.Empty<Guid>();
+        if (isOwner)
         {
-            return Result.ValidationFailure(new[] { InvalidCategoriesMessage });
+            categoryIds = NormalizeCategoryIds(request.CategoryIds);
+            if (!await ValidateOwnedCategoriesAsync(categoryIds, userId, cancellationToken))
+            {
+                return Result.ValidationFailure(new[] { InvalidCategoriesMessage });
+            }
         }
 
         var now = _dateTimeProvider.UtcNow;
@@ -309,7 +432,11 @@ public sealed class NoteService : INoteService
         }
 
         note.UpdateAppearance(request.Color, request.BackgroundPattern, now);
-        note.UpdateCategories(categoryIds, now);
+        if (isOwner)
+        {
+            note.UpdateCategories(categoryIds, now);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
@@ -341,11 +468,12 @@ public sealed class NoteService : INoteService
             return Result.ValidationFailure(new[] { "Selecione um padrão de fundo válido." });
         }
 
-        var note = await _noteRepository.GetByIdAsync(
+        var note = await _noteRepository.GetAccessibleByIdAsync(
             id,
             userId,
             includeCategories: false,
-            includeDeleted: false,
+            includeChecklistItems: false,
+            includeCollaborators: false,
             asNoTracking: false,
             cancellationToken: cancellationToken);
 
@@ -463,13 +591,13 @@ public sealed class NoteService : INoteService
             return Result<bool>.NotFound(NoteNotFoundMessage);
         }
 
-        var note = await _noteRepository.GetByIdAsync(
+        var note = await _noteRepository.GetAccessibleByIdAsync(
             noteId,
             userId,
             includeCategories: false,
-            includeDeleted: false,
-            asNoTracking: false,
             includeChecklistItems: true,
+            includeCollaborators: false,
+            asNoTracking: false,
             cancellationToken: cancellationToken);
 
         if (note is null)
@@ -786,6 +914,30 @@ public sealed class NoteService : INoteService
             note.BackgroundPattern,
             note.Type,
             MapChecklistItems(note));
+    }
+
+    private static string MaskEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = email.Trim();
+        var atIndex = trimmed.IndexOf('@');
+        if (atIndex <= 0 || atIndex >= trimmed.Length - 1)
+        {
+            return "***";
+        }
+
+        var localPart = trimmed[..atIndex];
+        var domainPart = trimmed[(atIndex + 1)..];
+        var visibleChars = Math.Min(3, Math.Max(1, localPart.Length - 1));
+        var maskedLocal = localPart.Length == 1
+            ? "*"
+            : string.Concat(localPart[..visibleChars], new string('*', Math.Max(3, localPart.Length - visibleChars)));
+
+        return $"{maskedLocal}@{domainPart}";
     }
 
     private static int ResolveEffectivePage(int requestedPage, int pageSize, int totalCount)

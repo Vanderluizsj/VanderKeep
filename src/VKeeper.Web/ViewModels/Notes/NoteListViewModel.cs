@@ -16,23 +16,32 @@ public sealed class NoteFilterViewModel
 
     public NoteSortBy SortBy { get; set; } = NoteSortBy.ManualOrder;
 
+    public NoteSortBy DefaultSortBy { get; set; } = NoteSortBy.ManualOrder;
+
     public int Page { get; set; } = 1;
 
     public bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(SearchTerm) ||
         CategoryId.HasValue ||
         Priority.HasValue ||
-        SortBy != NoteSortBy.ManualOrder;
+        SortBy != DefaultSortBy;
 }
 
 public sealed class NoteListViewModel
 {
     public bool IsArchivedView { get; init; }
 
+    public bool IsSharedView { get; init; }
+
     public NoteFilterViewModel Filter { get; init; } = new();
 
     public PagedResult<NoteListItemDto> Notes { get; init; } =
         new(Array.Empty<NoteListItemDto>(), 1, 12, 0);
+
+    public IReadOnlyList<NoteListItemDto> SharedNotes { get; init; } =
+        Array.Empty<NoteListItemDto>();
+
+    public int SharedNotesTotalCount { get; init; }
 
     public IReadOnlyList<CategoryListItemDto> AvailableCategories { get; init; } =
         Array.Empty<CategoryListItemDto>();

@@ -467,16 +467,104 @@ public sealed class NoteServiceTests
         Assert.Equal(ErrorType.Validation, toggleTextNote.ErrorType);
     }
 
+    [Fact]
+    public async Task Collaborator_ShouldViewEditToggleAndUpdateAppearance_WithoutAlteringCategoriesOrOwnerActions()
+    {
+        var ownerId = Guid.CreateVersion7();
+        var collaboratorId = Guid.CreateVersion7();
+        var ownerCategory = new Category(ownerId, "Privada do Dono", FixedUtcNow);
+        var collabCategory = new Category(collaboratorId, "Categoria do Colaborador", FixedUtcNow);
+
+        var note = new Note(
+            ownerId,
+            "Lista da Viagem",
+            null,
+            NotePriority.Medium,
+            FixedUtcNow,
+            NoteColor.Sky,
+            NoteBackgroundPattern.Dots,
+            NoteType.Checklist);
+        note.ReplaceChecklistItems([("Passaporte", false)], FixedUtcNow);
+        note.UpdateCategories([ownerCategory.Id], FixedUtcNow);
+        note.AddCollaborator("colab@vkeeper.local", collaboratorId, ownerId, FixedUtcNow);
+        var itemId = note.ChecklistItems.Single().Id;
+
+        var (service, noteRepo, categoryRepo, uow, userLookup) = CreateSutWithLookup(collaboratorId);
+        noteRepo.Notes.Add(note);
+        categoryRepo.Categories.AddRange([ownerCategory, collabCategory]);
+        userLookup.Users[ownerId] = new UserSummaryDto(ownerId, "dono@vkeeper.local", "Dono Teste");
+        userLookup.Users[collaboratorId] = new UserSummaryDto(collaboratorId, "colab@vkeeper.local", "Colab Teste");
+
+        // Shared listing & count.
+        var sharedList = await service.ListSharedAsync(new ListSharedNotesQuery());
+        Assert.True(sharedList.IsSuccess);
+        var sharedItem = Assert.Single(sharedList.Value.Items);
+        Assert.False(sharedItem.IsOwner);
+        Assert.Equal("Dono Teste", sharedItem.OwnerDisplayName);
+        Assert.Empty(sharedItem.Categories);
+
+        var sharedCount = await service.CountSharedAsync();
+        Assert.True(sharedCount.IsSuccess);
+        Assert.Equal(1, sharedCount.Value);
+
+        // Details hides owner's categories.
+        var details = await service.GetByIdAsync(note.Id);
+        Assert.True(details.IsSuccess);
+        Assert.False(details.Value.IsOwner);
+        Assert.Equal("Dono Teste", details.Value.OwnerDisplayName);
+        Assert.Empty(details.Value.Categories);
+
+        // Collaborator toggles checklist item and updates appearance.
+        var toggle = await service.ToggleChecklistItemAsync(note.Id, itemId, true);
+        Assert.True(toggle.IsSuccess);
+        Assert.True(note.ChecklistItems.Single().IsChecked);
+
+        var appearance = await service.UpdateAppearanceAsync(note.Id, NoteColor.Mint, NoteBackgroundPattern.Grid);
+        Assert.True(appearance.IsSuccess);
+        Assert.Equal(NoteColor.Mint, note.Color);
+
+        // Collaborator updates content even if forged CategoryIds are sent -> owner's categories remain untouched.
+        var update = await service.UpdateAsync(new UpdateNoteRequest(
+            note.Id,
+            "Lista Editada pelo Colab",
+            null,
+            NotePriority.High,
+            new[] { collabCategory.Id },
+            NoteColor.Sand,
+            NoteBackgroundPattern.None,
+            NoteType.Checklist,
+            [new ChecklistItemInput("Passaporte", true), new ChecklistItemInput("Seguro", false)]));
+        Assert.True(update.IsSuccess);
+        Assert.Equal("Lista Editada pelo Colab", note.Title);
+        Assert.Equal(2, note.ChecklistItems.Count);
+        Assert.Equal(ownerCategory.Id, Assert.Single(note.NoteCategories).CategoryId);
+
+        // Owner-only operations must return NotFound for collaborator.
+        Assert.Equal(ErrorType.NotFound, (await service.PinAsync(note.Id)).ErrorType);
+        Assert.Equal(ErrorType.NotFound, (await service.ArchiveAsync(note.Id)).ErrorType);
+        Assert.Equal(ErrorType.NotFound, (await service.MoveToTrashAsync(note.Id)).ErrorType);
+        Assert.Equal(3, uow.SaveCalls);
+    }
+
     private static (NoteService Service, FakeNoteRepository NoteRepo, FakeCategoryRepository CategoryRepo, FakeUnitOfWork Uow)
         CreateSut(Guid? userId)
     {
+        var (service, noteRepo, categoryRepo, uow, _) = CreateSutWithLookup(userId);
+        return (service, noteRepo, categoryRepo, uow);
+    }
+
+    private static (NoteService Service, FakeNoteRepository NoteRepo, FakeCategoryRepository CategoryRepo, FakeUnitOfWork Uow, FakeUserLookupService UserLookup)
+        CreateSutWithLookup(Guid? userId)
+    {
         var noteRepo = new FakeNoteRepository();
         var categoryRepo = new FakeCategoryRepository();
+        var userLookup = new FakeUserLookupService();
         var uow = new FakeUnitOfWork();
 
         var service = new NoteService(
             noteRepo,
             categoryRepo,
+            userLookup,
             uow,
             new FakeCurrentUserService(userId),
             new FakeDateTimeProvider(FixedUtcNow),
@@ -484,7 +572,33 @@ public sealed class NoteServiceTests
             new UpdateNoteValidator(),
             new ReorderNotesValidator());
 
-        return (service, noteRepo, categoryRepo, uow);
+        return (service, noteRepo, categoryRepo, uow, userLookup);
+    }
+
+    private sealed class FakeUserLookupService : IUserLookupService
+    {
+        public Dictionary<Guid, UserSummaryDto> Users { get; } = [];
+
+        public Task<UserSummaryDto?> FindByEmailAsync(string email, CancellationToken cancellationToken = default)
+        {
+            var normalized = NoteCollaborator.NormalizeEmail(email);
+            var match = Users.Values.FirstOrDefault(u => NoteCollaborator.NormalizeEmail(u.Email) == normalized);
+            return Task.FromResult(match);
+        }
+
+        public Task<UserSummaryDto?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.TryGetValue(userId, out var user) ? user : null);
+
+        public Task<IReadOnlyDictionary<Guid, UserSummaryDto>> GetByIdsAsync(
+            IReadOnlyCollection<Guid> userIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, UserSummaryDto> result = userIds
+                .Distinct()
+                .Where(Users.ContainsKey)
+                .ToDictionary(id => id, id => Users[id]);
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class FakeCurrentUserService(Guid? userId) : ICurrentUserService
@@ -519,12 +633,29 @@ public sealed class NoteServiceTests
             bool includeDeleted = false,
             bool asNoTracking = false,
             bool includeChecklistItems = false,
+            bool includeCollaborators = false,
             CancellationToken cancellationToken = default)
         {
             var note = Notes.FirstOrDefault(n =>
                 n.Id == id &&
                 n.UserId == userId &&
                 (includeDeleted || !n.IsDeleted));
+            return Task.FromResult(note);
+        }
+
+        public Task<Note?> GetAccessibleByIdAsync(
+            Guid id,
+            Guid userId,
+            bool includeCategories = true,
+            bool includeChecklistItems = false,
+            bool includeCollaborators = false,
+            bool asNoTracking = false,
+            CancellationToken cancellationToken = default)
+        {
+            var note = Notes.FirstOrDefault(n =>
+                n.Id == id &&
+                !n.IsDeleted &&
+                (n.UserId == userId || n.Collaborators.Any(c => c.UserId == userId)));
             return Task.FromResult(note);
         }
 
@@ -577,6 +708,37 @@ public sealed class NoteServiceTests
                 .ToArray();
 
             return Task.FromResult((page, list.Count));
+        }
+
+        public Task<(IReadOnlyList<Note> Items, int TotalCount)> ListSharedPagedAsync(
+            SharedNoteQueryFilter filter,
+            CancellationToken cancellationToken = default)
+        {
+            var query = Notes.Where(n =>
+                !n.IsDeleted &&
+                n.UserId != filter.UserId &&
+                n.Collaborators.Any(c => c.UserId == filter.UserId));
+            var list = query.ToList();
+            IReadOnlyList<Note> page = list
+                .Skip((Math.Max(1, filter.PageNumber) - 1) * filter.PageSize)
+                .Take(filter.PageSize)
+                .ToArray();
+            return Task.FromResult((page, list.Count));
+        }
+
+        public Task<int> CountSharedWithUserAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Notes.Count(n => !n.IsDeleted && n.UserId != userId && n.Collaborators.Any(c => c.UserId == userId)));
+
+        public Task<NoteCollaborator?> GetCollaboratorByTokenAsync(string invitationToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Notes.Where(n => !n.IsDeleted).SelectMany(n => n.Collaborators).FirstOrDefault(c => c.InvitationToken == invitationToken));
+
+        public Task<IReadOnlyList<NoteCollaborator>> ListPendingCollaborationsByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<NoteCollaborator> pending = Notes
+                .SelectMany(n => n.Collaborators)
+                .Where(c => c.UserId is null && c.NormalizedEmail == normalizedEmail)
+                .ToArray();
+            return Task.FromResult(pending);
         }
 
         public Task<IReadOnlyList<Note>> ListDeletedByUserAsync(Guid userId, CancellationToken cancellationToken = default)

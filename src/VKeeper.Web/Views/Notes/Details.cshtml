@@ -1,10 +1,14 @@
+@using VKeeper.Dominio.Entidades
 @using VKeeper.Dominio.Enums
 @using VKeeper.Web.Servicos
 @model VKeeper.Web.ViewModels.Notes.NoteDetailsViewModel
 @{
     ViewData["Title"] = Model.Title;
     var detailsUrl = Url.Action("Details", "Notes", new { id = Model.Id });
-    var backAction = Model.IsArchived ? "Archived" : "Index";
+    var backAction = !Model.IsOwner ? "Shared" : (Model.IsArchived ? "Archived" : "Index");
+    var backLabel = !Model.IsOwner
+        ? "Voltar às compartilhadas"
+        : (Model.IsArchived ? "Voltar às arquivadas" : "Voltar às notas");
     var surfaceClasses = NoteAppearanceDisplay.GetSurfaceClasses(Model.Color, Model.BackgroundPattern);
 }
 
@@ -13,15 +17,21 @@
         <div class="col-lg-9">
             <div class="mb-3">
                 <a asp-action="@backAction" class="btn btn-outline-secondary btn-sm">
-                    &larr; @(Model.IsArchived ? "Voltar às arquivadas" : "Voltar às notas")
+                    &larr; @backLabel
                 </a>
             </div>
 
-            <article class="card border shadow-sm @surfaceClasses @(Model.IsPinned ? "note-card-pinned" : "")">
+            <article class="card border shadow-sm @surfaceClasses @(Model.IsOwner && Model.IsPinned ? "note-card-pinned" : "")">
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                         <h1 class="h3 fw-bold mb-0">@Model.Title</h1>
                         <div class="d-flex gap-1 flex-wrap">
+                            @if (!Model.IsOwner)
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                    Compartilhada por @Model.OwnerDisplayName
+                                </span>
+                            }
                             <span class="badge @NotePriorityDisplay.GetBadgeClass(Model.Priority)">
                                 Prioridade: @NotePriorityDisplay.GetLabel(Model.Priority)
                             </span>
@@ -31,13 +41,13 @@
                                 var checkedItems = Model.ChecklistItems.Count(i => i.IsChecked);
                                 <span class="badge vk-chip" data-vkeeper-checklist-badge="@Model.Id">Lista (@checkedItems/@totalItems)</span>
                             }
-                            @if (Model.IsPinned)
+                            @if (Model.IsOwner && Model.IsPinned)
                             {
                                 <span class="badge text-bg-warning">Fixada</span>
                             }
                             @if (Model.IsArchived)
                             {
-                                <span class="badge text-bg-secondary">Arquivada</span>
+                                <span class="badge text-bg-secondary">@(Model.IsOwner ? "Arquivada" : "Arquivada pelo proprietário")</span>
                             }
                         </div>
                     </div>
@@ -160,40 +170,149 @@
                             </div>
                         </div>
 
-                        @if (!Model.IsArchived)
+                        @if (Model.IsOwner)
                         {
-                            @if (Model.IsPinned)
+                            @if (!Model.IsArchived)
                             {
-                                <form asp-action="Unpin" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                @if (Model.IsPinned)
+                                {
+                                    <form asp-action="Unpin" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                        <input type="hidden" name="returnUrl" value="@detailsUrl" />
+                                        <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <form asp-action="Pin" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                        <input type="hidden" name="returnUrl" value="@detailsUrl" />
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                                    </form>
+                                }
+
+                                <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline">
                                     <input type="hidden" name="returnUrl" value="@detailsUrl" />
-                                    <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
                                 </form>
                             }
                             else
                             {
-                                <form asp-action="Pin" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                <form asp-action="Unarchive" asp-route-id="@Model.Id" method="post" class="d-inline">
                                     <input type="hidden" name="returnUrl" value="@detailsUrl" />
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                                    <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
                                 </form>
                             }
 
-                            <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline">
-                                <input type="hidden" name="returnUrl" value="@detailsUrl" />
-                                <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
+                            <form asp-action="MoveToTrash" asp-route-id="@Model.Id" method="post" class="d-inline ms-auto">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Mover para lixeira</button>
                             </form>
                         }
                         else
                         {
-                            <form asp-action="Unarchive" asp-route-id="@Model.Id" method="post" class="d-inline">
+                            <form asp-action="LeaveShared" asp-route-id="@Model.Id" method="post" class="d-inline ms-auto">
                                 <input type="hidden" name="returnUrl" value="@detailsUrl" />
-                                <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Sair da nota compartilhada</button>
                             </form>
                         }
-
-                        <form asp-action="MoveToTrash" asp-route-id="@Model.Id" method="post" class="d-inline ms-auto">
-                            <button type="submit" class="btn btn-outline-danger btn-sm">Mover para lixeira</button>
-                        </form>
                     </div>
+
+                    <section id="colaboradores" class="mt-4 pt-3 border-top">
+                        @if (Model.IsOwner)
+                        {
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <h2 class="h6 fw-bold mb-0">Colaboradores</h2>
+                                <span class="small text-muted">@Model.Collaborators.Count/@Note.MaxCollaborators</span>
+                            </div>
+                            <p class="small text-muted mb-3">
+                                Convide pessoas por e-mail para visualizar e editar esta nota. Apenas você pode fixar, arquivar, gerenciar categorias ou mover para a lixeira.
+                            </p>
+
+                            @if (Model.Collaborators.Count < Note.MaxCollaborators)
+                            {
+                                <form asp-action="AddCollaborator" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-center mb-3">
+                                    <div class="col-sm-8 col-md-9">
+                                        <label for="collaboratorEmailInput" class="visually-hidden">E-mail do colaborador</label>
+                                        <input type="email"
+                                               id="collaboratorEmailInput"
+                                               name="Email"
+                                               class="form-control form-control-sm"
+                                               maxlength="@NoteCollaborator.MaxEmailLength"
+                                               required
+                                               placeholder="Digite o e-mail do colaborador..." />
+                                    </div>
+                                    <div class="col-sm-4 col-md-3 d-grid">
+                                        <button type="submit" class="btn btn-primary btn-sm">Adicionar colaborador</button>
+                                    </div>
+                                </form>
+                            }
+                            else
+                            {
+                                <div class="alert alert-light border py-2 small mb-3">
+                                    Limite máximo de @Note.MaxCollaborators colaboradores atingido nesta nota.
+                                </div>
+                            }
+
+                            @if (Model.Collaborators.Count > 0)
+                            {
+                                <ul class="list-group list-group-flush">
+                                    @foreach (var collaborator in Model.Collaborators)
+                                    {
+                                        <li class="list-group-item bg-transparent px-0 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                            <div class="min-w-0">
+                                                @if (!string.IsNullOrWhiteSpace(collaborator.DisplayName))
+                                                {
+                                                    <div class="fw-semibold small">@collaborator.DisplayName</div>
+                                                    <div class="small text-muted text-break">@collaborator.Email</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="fw-semibold small text-break">@collaborator.Email</div>
+                                                }
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                @if (collaborator.IsPending)
+                                                {
+                                                    <span class="badge text-bg-warning">Convite pendente</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge text-bg-success">Ativo</span>
+                                                }
+                                                <form asp-action="RemoveCollaborator" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                                    <input type="hidden" name="collaboratorId" value="@collaborator.Id" />
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Remover</button>
+                                                </form>
+                                            </div>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                <p class="small text-muted fst-italic mb-0">Nenhum colaborador adicionado ainda.</p>
+                            }
+                        }
+                        else
+                        {
+                            <h2 class="h6 fw-bold mb-2">Compartilhamento</h2>
+                            <p class="small text-muted mb-2">
+                                Proprietário: <strong>@Model.OwnerDisplayName</strong>
+                            </p>
+                            @if (Model.Collaborators.Count > 0)
+                            {
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var collaborator in Model.Collaborators)
+                                    {
+                                        var label = !string.IsNullOrWhiteSpace(collaborator.DisplayName)
+                                            ? collaborator.DisplayName
+                                            : collaborator.Email;
+                                        <span class="badge vk-chip">
+                                            @label@(collaborator.IsPending ? " (pendente)" : "")
+                                        </span>
+                                    }
+                                </div>
+                            }
+                        }
+                    </section>
                 </div>
             </article>
         </div>

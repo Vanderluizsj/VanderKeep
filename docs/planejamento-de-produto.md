@@ -91,13 +91,17 @@ O MVP (*Minimum Viable Product*) contempla os seguintes blocos funcionais:
 - **RF22 — Busca textual:** o usuário deve poder filtrar notas por termo de busca presente no título, na descrição ou nos itens de lista/checklist (*case-insensitive*).
 - **RF23 — Filtros combinados:** o usuário deve poder combinar busca textual com filtro por categoria e filtro por prioridade, tanto na visão ativa quanto na visão arquivada.
 - **RF24 — Ordenação:** o usuário deve poder ordenar notas por ordem personalizada (padrão pós-MVP via Drag & Drop com desempate por última atualização), última atualização, data de criação, prioridade ou título, mantendo notas fixadas no topo na visão de notas ativas.
-- **RF25 — Paginação:** a listagem de notas (ativas, arquivadas e lixeira) deve ser paginada (padrão de **12 itens por página**) preservando os parâmetros de busca, filtros e ordenação ativos.
+- **RF25 — Paginação:** a listagem de notas (ativas, arquivadas, compartilhadas e lixeira) deve ser paginada (padrão de **12 itens por página**) preservando os parâmetros de busca, filtros e ordenação ativos.
+
+### 4.6. Colaboração e compartilhamento (pós-MVP)
+
+- **RF26 — Colaboradores por e-mail:** o proprietário de uma nota (não excluída) pode adicionar até 20 colaboradores informando o endereço de e-mail, disparando notificação por e-mail com link de acesso sem expor o e-mail na URL. Usuários já cadastrados passam a visualizar e editar a nota imediatamente (em `/Notes` e `/Notes/Shared`); destinatários sem conta são redirecionados pelo link para `/Account/Register` com pré-preenchimento seguro via `TempData`, vinculando automaticamente a nota ao concluir o cadastro. Colaboradores podem visualizar, editar conteúdo/checklist/aparência e sair da nota compartilhada; apenas o proprietário pode gerenciar categorias, fixar, arquivar, reordenar, gerenciar colaboradores, mover para a lixeira ou excluir. Mover a nota para a lixeira revoga imediatamente o acesso dos colaboradores.
 
 ---
 
 ## 5. Requisitos não funcionais
 
-- **RNF01 — Isolamento de dados e segurança (anti-IDOR):** nenhuma consulta, visualização ou operação de escrita (incluindo lixeira, restauração e exclusão permanente) pode expor ou alterar notas ou categorias pertencentes a outro usuário.
+- **RNF01 — Isolamento de dados e segurança (anti-IDOR):** nenhuma consulta, visualização ou operação de escrita (incluindo lixeira, restauração e exclusão permanente) pode expor ou alterar notas ou categorias pertencentes a outro usuário, exceto nos limites estritos de colaboração autorizada pelo proprietário em `RF26` (`ADR-24`).
 - **RNF02 — Proteção web padrão:** proteção obrigatória contra CSRF em formulários e ações mutáveis, proteção contra XSS via encoding padrão do Razor, cookies `HttpOnly` + `Secure` + `SameSite=Lax`, redirecionamento HTTPS e HSTS em produção.
 - **RNF03 — Proteção de credenciais:** senhas armazenadas exclusivamente com hash seguro via ASP.NET Core Identity (PBKDF2) e política de bloqueio temporário (*lockout*) após tentativas inválidas consecutivas.
 - **RNF04 — Arquitetura e manutenibilidade:** adesão estrita à Clean Architecture definida em `docs/decisoes-tecnicas.md`, com renderização server-side em ASP.NET Core MVC (padrão PRG — *Post/Redirect/Get*).
@@ -110,7 +114,7 @@ O MVP (*Minimum Viable Product*) contempla os seguintes blocos funcionais:
 
 ## 6. Regras de negócio
 
-- **RN01 — Propriedade exclusiva:** toda nota e toda categoria pertencem obrigatoriamente a um único usuário (`UserId`). Tentativas de acesso a recursos de terceiros devem resultar em resposta de recurso não encontrado (`404`) ou acesso negado (`403`) sem vazar informações sobre a existência do registro.
+- **RN01 — Propriedade exclusiva:** toda nota e toda categoria pertencem obrigatoriamente a um único usuário (`UserId`). Tentativas de acesso a recursos de terceiros — fora do compartilhamento explícito autorizado pelo proprietário (`RF26` / `ADR-24`) — devem resultar em resposta de recurso não encontrado (`404`) ou acesso negado (`403`) sem vazar informações sobre a existência do registro.
 - **RN02 — Relacionamento N:N entre Notas e Categorias:** uma nota pode estar associada a nenhuma, uma ou várias categorias; uma categoria pode estar associada a nenhuma, uma ou várias notas. Não pode haver associação duplicada entre a mesma nota e a mesma categoria.
 - **RN03 — Integridade de propriedade na associação:** uma nota só pode ser associada a categorias pertencentes ao mesmo usuário proprietário da nota. Categorias inexistentes ou de outros usuários devem ser rejeitadas.
 - **RN04 — Prioridade fixa:** toda nota possui exatamente uma prioridade pertencente ao conjunto fixo: `Baixa` (`Low`), `Média` (`Medium`) ou `Alta` (`High`), com valor padrão **`Média`** na criação.
@@ -212,7 +216,7 @@ Roadmap de evoluções pós-MVP acordado com o solicitante:
 1. **Entrega 1 — Layout estilo Google Keep + Cores e Fundos nas notas (`Concluída`):** barra lateral colapsável com atalhos diretos de categorias, barra de pesquisa no topo, criação rápida inline, grid mais denso preservando a identidade visual do VKeeper e personalização de cores suaves + padrões sutis de fundo (`ADR-21`).
 2. **Entrega 2 — Arrastar e soltar (Drag & Drop) (`Concluída`):** reordenação manual de notas com persistência de `SortOrder`, preservação de *slots* multi-página, suporte a teclado e proteção CSRF/anti-IDOR (`ADR-22`).
 3. **Entrega 3 — Notas tipo Lista / Checklist (`Concluída`):** suporte a itens marcáveis (ex.: lista de compras) vinculados à nota, busca textual em itens e marcação instantânea com CSRF/anti-IDOR (`ADR-23`).
-4. **Entrega 4 — Colaboradores por e-mail (`Planejada`):** convite e compartilhamento de notas via e-mail (edição colaborativa de conteúdo/checklist; exclusão/lixeira e gestão de colaboradores restritas ao dono), com redirecionamento para criação de conta quando o convidado ainda não possuir cadastro.
+4. **Entrega 4 — Colaboradores por e-mail (`Concluída`):** convite e compartilhamento de notas via e-mail (`ADR-24`, `RF26`), edição colaborativa de conteúdo/checklist/aparência com exclusão/lixeira/categorias/colaboradores restritos ao dono, seção `Compartilhadas comigo` + aba `/Notes/Shared` e redirecionamento seguro para criação de conta com vínculo automático quando o convidado ainda não possuir cadastro.
 
 Outras ideias futuras (backlog):
 - Limpeza automática programada de notas antigas na lixeira (ex.: após 30 dias via background job).

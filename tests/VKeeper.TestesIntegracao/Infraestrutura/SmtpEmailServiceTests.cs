@@ -128,6 +128,73 @@ public sealed class SmtpEmailServiceTests
         Assert.Contains("userId=123&amp;code=abc", htmlBody);
     }
 
+    [Fact]
+    public void BuildCollaboratorInvitationMessage_ShouldEncodeHtmlStripCrLfAndAdaptCta()
+    {
+        var settings = new EmailSettings
+        {
+            SmtpHost = "smtp.example.com",
+            SmtpPort = 587,
+            FromAddress = "noreply@vkeeper.example",
+            FromName = "VKeeper"
+        };
+
+        var service = new SmtpEmailService(
+            Options.Create(settings),
+            Options.Create(new EmailDeliveryOptions()),
+            new CapturingLogger<SmtpEmailService>());
+
+        var longTitle = "<script>alert(1)</script> " + new string('A', 100);
+        var messageForNewUser = service.BuildCollaboratorInvitationMessage(
+            "novo@vkeeper.local\r\n",
+            null,
+            "<b>Dono</b>\r\nInjected",
+            longTitle,
+            "https://vkeeper.example/Invites/Open/token123",
+            recipientHasAccount: false);
+
+        Assert.DoesNotContain("\r", messageForNewUser.Subject);
+        Assert.DoesNotContain("\n", messageForNewUser.Subject);
+        Assert.Contains("Criar conta e acessar nota", messageForNewUser.HtmlBody);
+        Assert.DoesNotContain("<script>alert(1)</script>", messageForNewUser.HtmlBody);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", messageForNewUser.HtmlBody);
+        Assert.Contains("&lt;b&gt;Dono&lt;/b&gt;", messageForNewUser.HtmlBody);
+
+        var messageForExisting = service.BuildCollaboratorInvitationMessage(
+            "existente@vkeeper.local",
+            "Carlos",
+            "Ana",
+            "Lista de Compras",
+            "https://vkeeper.example/Invites/Open/token456",
+            recipientHasAccount: true);
+
+        Assert.Contains("Abrir nota no VKeeper", messageForExisting.HtmlBody);
+        Assert.Contains("Carlos", messageForExisting.HtmlBody);
+    }
+
+    [Fact]
+    public async Task SendCollaboratorInvitationAsync_WhenUnconfiguredInDevelopment_ShouldLogFallback()
+    {
+        var logger = new CapturingLogger<SmtpEmailService>();
+        var service = new SmtpEmailService(
+            Options.Create(new EmailSettings()),
+            Options.Create(new EmailDeliveryOptions { AllowDevelopmentLogFallback = true }),
+            logger);
+
+        await service.SendCollaboratorInvitationAsync(
+            "convidado@vkeeper.local",
+            null,
+            "Ana",
+            "Lista de Compras",
+            "https://localhost/Invites/Open/token123",
+            recipientHasAccount: false);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("[DEV EMAIL FALLBACK]", entry.Message);
+        Assert.Contains("https://localhost/Invites/Open/token123", entry.Message);
+    }
+
     [Theory]
     [InlineData(465, true, SecureSocketOptions.SslOnConnect)]
     [InlineData(465, false, SecureSocketOptions.SslOnConnect)]

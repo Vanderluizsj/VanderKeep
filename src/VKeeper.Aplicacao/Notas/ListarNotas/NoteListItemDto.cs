@@ -15,4 +15,7 @@ public sealed record NoteListItemDto(
     NoteColor Color = NoteColor.Default,
     NoteBackgroundPattern BackgroundPattern = NoteBackgroundPattern.None,
     NoteType Type = NoteType.Text,
-    IReadOnlyList<NoteChecklistItemDto>? ChecklistItems = null);
+    IReadOnlyList<NoteChecklistItemDto>? ChecklistItems = null,
+    bool IsOwner = true,
+    string? OwnerDisplayName = null,
+    int CollaboratorCount = 0);

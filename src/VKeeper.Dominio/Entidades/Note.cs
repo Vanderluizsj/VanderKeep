@@ -9,9 +9,11 @@ public sealed class Note : BaseEntity
     public const int MaxTitleLength = 150;
     public const int MaxDescriptionLength = 5000;
     public const int MaxChecklistItems = 100;
+    public const int MaxCollaborators = 20;
 
     private readonly List<NoteCategory> _noteCategories = [];
     private readonly List<NoteChecklistItem> _checklistItems = [];
+    private readonly List<NoteCollaborator> _collaborators = [];
 
     private Note()
     {
@@ -75,6 +77,74 @@ public sealed class Note : BaseEntity
     public IReadOnlyCollection<NoteCategory> NoteCategories => _noteCategories.AsReadOnly();
 
     public IReadOnlyCollection<NoteChecklistItem> ChecklistItems => _checklistItems.AsReadOnly();
+
+    public IReadOnlyCollection<NoteCollaborator> Collaborators => _collaborators.AsReadOnly();
+
+    public bool IsOwner(Guid userId) => userId != Guid.Empty && UserId == userId;
+
+    public bool IsCollaborator(Guid userId) => userId != Guid.Empty && _collaborators.Any(c => c.UserId == userId);
+
+    public bool CanAccess(Guid userId) => !IsDeleted && (IsOwner(userId) || IsCollaborator(userId));
+
+    public NoteCollaborator AddCollaborator(
+        string email,
+        Guid? existingUserId,
+        Guid invitedByUserId,
+        DateTime utcNow)
+    {
+        EnsureNotDeleted("Cannot add collaborators to a note in the trash.");
+
+        if (invitedByUserId != UserId)
+        {
+            throw new DomainException("Only the note owner can add collaborators.");
+        }
+
+        if (existingUserId.HasValue && existingUserId.Value == UserId)
+        {
+            throw new DomainException("Note owner cannot be added as a collaborator.");
+        }
+
+        if (_collaborators.Count >= MaxCollaborators)
+        {
+            throw new DomainException($"A note cannot have more than {MaxCollaborators} collaborators.");
+        }
+
+        var normalizedEmail = NoteCollaborator.NormalizeEmail(email);
+        if (_collaborators.Any(c => c.NormalizedEmail == normalizedEmail))
+        {
+            throw new DomainException("This email is already a collaborator on this note.");
+        }
+
+        var collaborator = new NoteCollaborator(Id, email, existingUserId, invitedByUserId, utcNow);
+        _collaborators.Add(collaborator);
+        return collaborator;
+    }
+
+    public bool RemoveCollaborator(Guid collaboratorId)
+    {
+        EnsureNotDeleted("Cannot remove collaborators from a note in the trash.");
+
+        if (collaboratorId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var removed = _collaborators.RemoveAll(c => c.Id == collaboratorId);
+        return removed > 0;
+    }
+
+    public bool RemoveCollaboratorByUser(Guid userId)
+    {
+        EnsureNotDeleted("Cannot leave a note that is in the trash.");
+
+        if (userId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var removed = _collaborators.RemoveAll(c => c.UserId == userId);
+        return removed > 0;
+    }
 
     public void UpdateDetails(string title, string? description, NotePriority priority, DateTime utcNow)
     {

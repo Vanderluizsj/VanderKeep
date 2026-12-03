@@ -15,6 +15,12 @@ public interface INoteService
         ListNotesQuery query,
         CancellationToken cancellationToken = default);
 
+    Task<Result<PagedResult<NoteListItemDto>>> ListSharedAsync(
+        ListSharedNotesQuery query,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<int>> CountSharedAsync(CancellationToken cancellationToken = default);
+
     Task<Result<PagedResult<TrashNoteItemDto>>> ListTrashAsync(
         ListTrashQuery query,
         CancellationToken cancellationToken = default);

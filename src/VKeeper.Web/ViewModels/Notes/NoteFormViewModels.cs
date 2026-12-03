@@ -54,6 +54,10 @@ public sealed class EditNoteViewModel
 {
     public Guid Id { get; set; }
 
+    public bool IsOwner { get; set; } = true;
+
+    public string? OwnerDisplayName { get; set; }
+
     [Required(ErrorMessage = "O título da nota é obrigatório.")]
     [StringLength(Note.MaxTitleLength, ErrorMessage = "O título da nota deve ter no máximo {1} caracteres.")]
     [Display(Name = "Título")]
@@ -98,4 +102,13 @@ public sealed class ToggleChecklistItemViewModel
     public Guid ItemId { get; set; }
 
     public bool IsChecked { get; set; }
+}
+
+public sealed class AddCollaboratorViewModel
+{
+    [Required(ErrorMessage = "Informe o e-mail do colaborador.")]
+    [EmailAddress(ErrorMessage = "Informe um endereço de e-mail válido.")]
+    [StringLength(NoteCollaborator.MaxEmailLength, ErrorMessage = "O e-mail não pode ultrapassar {1} caracteres.")]
+    [Display(Name = "E-mail do colaborador")]
+    public string Email { get; set; } = string.Empty;
 }

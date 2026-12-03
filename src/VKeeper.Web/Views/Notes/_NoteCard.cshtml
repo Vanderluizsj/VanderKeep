@@ -41,9 +41,25 @@
                 </span>
             </div>
 
-            @if (note.IsPinned || note.Type == NoteType.Checklist)
+            @if (note.IsPinned || note.Type == NoteType.Checklist || !note.IsOwner || note.CollaboratorCount > 0)
             {
                 <div class="d-flex flex-wrap gap-1 mb-2">
+                    @if (!note.IsOwner)
+                    {
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                            Compartilhada por @note.OwnerDisplayName
+                        </span>
+                        @if (note.IsArchived)
+                        {
+                            <span class="badge text-bg-secondary">Arquivada pelo proprietário</span>
+                        }
+                    }
+                    else if (note.CollaboratorCount > 0)
+                    {
+                        <span class="badge vk-chip" title="Nota compartilhada">
+                            @note.CollaboratorCount @(note.CollaboratorCount == 1 ? "colaborador" : "colaboradores")
+                        </span>
+                    }
                     @if (note.IsPinned)
                     {
                         <span class="badge text-bg-warning">Fixada</span>
@@ -167,40 +183,56 @@
                     </div>
                 </div>
 
-                @if (!Model.IsArchivedView)
+                @if (note.IsOwner)
                 {
-                    @if (note.IsPinned)
+                    <a asp-action="Details"
+                       asp-route-id="@note.Id"
+                       asp-fragment="colaboradores"
+                       class="btn btn-outline-secondary btn-sm"
+                       title="Gerenciar colaboradores">Compartilhar</a>
+
+                    @if (!Model.IsArchivedView)
                     {
-                        <form asp-action="Unpin" asp-route-id="@note.Id" method="post" class="d-inline">
+                        @if (note.IsPinned)
+                        {
+                            <form asp-action="Unpin" asp-route-id="@note.Id" method="post" class="d-inline">
+                                <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                                <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form asp-action="Pin" asp-route-id="@note.Id" method="post" class="d-inline">
+                                <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                            </form>
+                        }
+
+                        <form asp-action="Archive" asp-route-id="@note.Id" method="post" class="d-inline">
                             <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                            <button type="submit" class="btn btn-outline-warning btn-sm">Desafixar</button>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
                         </form>
                     }
                     else
                     {
-                        <form asp-action="Pin" asp-route-id="@note.Id" method="post" class="d-inline">
+                        <form asp-action="Unarchive" asp-route-id="@note.Id" method="post" class="d-inline">
                             <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                            <button type="submit" class="btn btn-outline-secondary btn-sm">Fixar</button>
+                            <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
                         </form>
                     }
 
-                    <form asp-action="Archive" asp-route-id="@note.Id" method="post" class="d-inline">
+                    <form asp-action="MoveToTrash" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
                         <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">Arquivar</button>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Lixeira</button>
                     </form>
                 }
                 else
                 {
-                    <form asp-action="Unarchive" asp-route-id="@note.Id" method="post" class="d-inline">
+                    <form asp-action="LeaveShared" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
                         <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                        <button type="submit" class="btn btn-outline-success btn-sm">Desarquivar</button>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Sair</button>
                     </form>
                 }
-
-                <form asp-action="MoveToTrash" asp-route-id="@note.Id" method="post" class="d-inline ms-auto">
-                    <input type="hidden" name="returnUrl" value="@Model.CurrentUrl" />
-                    <button type="submit" class="btn btn-outline-danger btn-sm">Lixeira</button>
-                </form>
             </div>
         </div>
     </article>

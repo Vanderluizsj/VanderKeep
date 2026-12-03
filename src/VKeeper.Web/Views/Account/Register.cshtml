@@ -11,6 +11,13 @@
                     <h1 class="h4 fw-bold mb-1">Criar conta no VKeeper</h1>
                     <p class="text-muted small mb-4">Crie seu espaço privado para organizar suas anotações pessoais.</p>
 
+                    @if (ViewData["IsInviteRegistration"] is true)
+                    {
+                        <div class="alert alert-info py-2 small" role="status">
+                            Você recebeu um convite para colaborar em uma nota no VKeeper. Crie sua conta com este e-mail para acessá-la automaticamente.
+                        </div>
+                    }
+
                     <form asp-action="Register" method="post" novalidate>
                         <input asp-for="ReturnUrl" type="hidden" />
                         <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>

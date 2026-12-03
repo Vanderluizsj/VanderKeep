@@ -11,6 +11,16 @@ public interface INoteRepository
         bool includeDeleted = false,
         bool asNoTracking = false,
         bool includeChecklistItems = false,
+        bool includeCollaborators = false,
+        CancellationToken cancellationToken = default);
+
+    Task<Note?> GetAccessibleByIdAsync(
+        Guid id,
+        Guid userId,
+        bool includeCategories = true,
+        bool includeChecklistItems = false,
+        bool includeCollaborators = false,
+        bool asNoTracking = false,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Note>> GetByIdsAsync(
@@ -27,6 +37,20 @@ public interface INoteRepository
 
     Task<(IReadOnlyList<Note> Items, int TotalCount)> ListPagedAsync(
         NoteQueryFilter filter,
+        CancellationToken cancellationToken = default);
+
+    Task<(IReadOnlyList<Note> Items, int TotalCount)> ListSharedPagedAsync(
+        SharedNoteQueryFilter filter,
+        CancellationToken cancellationToken = default);
+
+    Task<int> CountSharedWithUserAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<NoteCollaborator?> GetCollaboratorByTokenAsync(
+        string invitationToken,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<NoteCollaborator>> ListPendingCollaborationsByEmailAsync(
+        string normalizedEmail,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Note>> ListDeletedByUserAsync(Guid userId, CancellationToken cancellationToken = default);

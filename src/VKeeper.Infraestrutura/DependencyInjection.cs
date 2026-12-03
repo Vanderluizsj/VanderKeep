@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VKeeper.Aplicacao.Comum;
 using VKeeper.Dominio.Interfaces;
+using VKeeper.Infraestrutura.Identity;
 using VKeeper.Infraestrutura.Persistencia;
 using VKeeper.Infraestrutura.Repositorios;
 using VKeeper.Infraestrutura.Servicos;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<INoteRepository, NoteRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IUserLookupService, UserLookupService>();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
 
         services.Configure<EmailDeliveryOptions>(options =>

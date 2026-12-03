@@ -7,7 +7,7 @@
 ## Status geral
 
 - **Status do MVP:** **Todas as fases do MVP (Fases 0 a 6) concluídas e aprovadas em auditoria técnica independente!**
-- **Build e Testes (Release):** **0 avisos, 0 erros** — **174/174 testes aprovados** (`79` unitários + `95` de integração contra SQL Server real `VKeeperDb_Test`).
+- **Build e Testes (Release):** **0 avisos, 0 erros** — **187/187 testes aprovados** (`84` unitários + `103` de integração contra SQL Server real `VKeeperDb_Test`).
 - **Repositório remoto:** `origin` configurado em `https://github.com/Vanderluizsj/VanderKeep.git` com pipeline unificado CI/CD em `.github/workflows/main_vkeeper.yml` (Azure App Service `vkeeper` + Azure SQL via OIDC e EF Core Migration Bundle — `ADR-15` aprovada).
 
 ---
@@ -68,9 +68,20 @@
 - **Domínio e Persistência (`ADR-23`):** `NoteType` (`Text`/`Checklist`), entidade `NoteChecklistItem` (máx. 100 itens / 250 chars), métodos `UpdateType`, `ReplaceChecklistItems` e `ToggleChecklistItem` em `Note`, `NoteChecklistItemConfiguration` (`Cascade` para `Notes`, índice `(NoteId, SortOrder)`), busca textual incluindo itens de checklist e migration aditiva `20261202200013_AddNoteChecklist` aplicada em `VKeeperDb`.
 - **Aplicação e Web:** suporte completo a `Checklist` em `Create`/`Edit` (`_NoteChecklistEditor.cshtml` com atalho `Enter` para adicionar itens), atalhos `"Nova lista"`, prévia clicável nos cards (`_NoteCard.cshtml`), visão completa com contador em `Details.cshtml`, prévia somente leitura na `Lixeira` e endpoint `POST /Notes/ToggleChecklistItem` protegido por CSRF (`RequestVerificationToken`), `401` JSON e anti-IDOR.
 
+### Melhoria de UX #5 (Entrega 4 pós-MVP) — Colaboradores por e-mail / Compartilhamento de notas (Concluída em 2026-12-03)
+- **Domínio e Persistência (`ADR-24`):** entidade `NoteCollaborator` (máx. 20 colaboradores/nota, token opaco de 256 bits `Base64Url`, suporte a convite pendente sem conta), métodos de acesso e gestão em `Note`, `NoteCollaboratorConfiguration` (`Cascade` para `Notes`, `Restrict` para `AspNetUsers`, índices únicos `(NoteId, NormalizedEmail)` e `InvitationToken` + índices filtrados) e migration aditiva `20261203115510_AddNoteCollaborators` aplicada em `VKeeperDb`.
+- **Aplicação e E-mail:** `INoteCollaboratorService`/`NoteCollaboratorService` (`AddCollaborator`, `RemoveCollaborator`, `LeaveSharedNote`, `LinkPendingInvitations`, `ResolveInvitation`), `IUserLookupService`/`UserLookupService` (sem Identity na Aplicação), `IEmailService.SendCollaboratorInvitationAsync` em `SmtpEmailService` e permissões granulares Owner vs Collaborator em `NoteService`.
+- **Web, UX e Segurança:** `PublicUrlBuilder`, `InvitesController` (`/Invites/Open/{token}` sem PII na URL, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, tela `WrongAccount` com `EmailMasker` e `SwitchAccount` anti-CSRF), pré-preenchimento via `TempData` e vínculo automático em `AccountController.Register`/`Login`, seção `Compartilhadas comigo` no `/Notes`, visão dedicada `/Notes/Shared` com contador na sidebar, painel de colaboradores em `Details.cshtml`, proteção de categorias em `Edit.cshtml` e rate limiting (`CollaboratorInvitePolicy` 10/min por usuário + `InviteOpenPolicy` 20/min por IP) com `UseRateLimiter()` após `UseAuthentication()`/`UseAuthorization()`.
+
 ---
 
 ## Testes executados
+
+### Validação mais recente — Entrega 4 pós-MVP (2026-12-03)
+- `dotnet build VKeeper.sln --no-restore --configuration Release`: **Êxito (0 avisos, 0 erros)**.
+- `VKeeper.TestesUnitarios`: **84/84 aprovados** (`BaseEntityTests`, `ResultTests`, `PagedResultTests`, `CategoryTests`, `NoteCategoryTests`, `NoteTests`, `CategoryServiceTests`, `NoteServiceTests`, `NoteCollaboratorServiceTests`).
+- `VKeeper.TestesIntegracao`: **103/103 aprovados** contra o SQL Server real **`VKeeperDb_Test`** (`SmokeTests`, `IdentityErrorTranslatorTests`, `CurrentUserServiceTests`, `EmailMaskerTests`, `SmtpEmailServiceTests`, `AccountIntegrationTests`, `CategoriesIntegrationTests`, `NotesAndTrashIntegrationTests`, `NoteCollaboratorsIntegrationTests`).
+- **Total consolidado:** **187/187 testes aprovados**.
 
 ### Validação final do MVP — Fase 6 (2026-11-27)
 - `dotnet build VKeeper.sln --no-restore --configuration Release`: **Êxito (0 avisos, 0 erros)**.
@@ -93,6 +104,7 @@
 - **Melhoria de UX #2 — Entrega 1 Layout otimizado + Cores e Fundos (2026-12-02):** Rodada 1 Aprovado com ressalvas (5 Médios: `ModelState` em `UpdateAppearance`, invocação única da `SidebarViewComponent`, stacking context/consolidação de forms da paleta, acessibilidade WCAG e guarda de `SelectedCategoryIds`; 4 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`165/165` testes em Release).
 - **Melhoria de UX #3 — Entrega 2 Arrastar e soltar / Drag & Drop (2026-12-02):** Rodada 1 Aprovado com ressalvas (1 Alto: salto/colisão de `SortOrder = 0` em paginação/filtros; 4 Médios: `401`/redirect no `fetch`, serialização de requisições, cancelamento com `Escape` e cobertura de testes; 2 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`170/170` testes em Release).
 - **Melhoria de UX #4 — Entrega 3 Notas tipo Lista / Checklist + Ajustes de Navbar (2026-12-02):** Rodada 1 Reprovado (1 Crítico: `[Required]` implícito em `ChecklistItemFormViewModel.Text` bloqueando POST real de notas texto com linha oculta vazia; 4 Médios: badge duplicado em `Details`, link dentro de `role="button"`, guarda de `NoteType` em `ReplaceChecklistItems`/validators e cobertura de integração realista/anti-XSS; 5 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`174/174` testes em Release).
+- **Melhoria de UX #5 — Entrega 4 Colaboradores por e-mail / Compartilhamento de notas (2026-12-03):** Rodada 1 Aprovado com ressalvas (4 Médios: retorno `200` em `Edit` POST inválido para nota inacessível, log de exceções SMTP, validação estrita de e-mail RFC 5322 e cobertura de integração para `RemoveCollaborator`/`SwitchAccount`/arquivadas/mascaramento; 5 Baixos) -> Rodada 2 **Aprovado** com zero achados remanescentes (`187/187` testes em Release).
 
 ---
 
