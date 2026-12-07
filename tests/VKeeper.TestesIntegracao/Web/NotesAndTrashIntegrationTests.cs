@@ -1149,6 +1149,38 @@ public sealed class NotesAndTrashIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task AuthenticatedLayout_ShouldRenderFullSidebarNavigationInBothDesktopAndMobileDrawers()
+    {
+        using var client = CreateClientNoRedirect();
+        var userId = await RegisterAndSignInAsync(client);
+        await SeedCategoryAsync(userId, "Academia Mobile");
+
+        var html = await client.GetStringAsync("/Notes");
+
+        var desktopStart = html.IndexOf("id=\"desktopSidebar\"", StringComparison.Ordinal);
+        var mobileStart = html.IndexOf("id=\"mobileSidebar\"", StringComparison.Ordinal);
+        var mainStart = html.IndexOf("class=\"vk-main", StringComparison.Ordinal);
+
+        Assert.True(desktopStart > 0 && mobileStart > desktopStart && mainStart > mobileStart);
+
+        var desktopHtml = html[desktopStart..mobileStart];
+        var mobileHtml = html[mobileStart..mainStart];
+
+        foreach (var drawerHtml in new[] { desktopHtml, mobileHtml })
+        {
+            Assert.Contains("/Notes/Shared", drawerHtml);
+            Assert.Contains("Compartilhadas", drawerHtml);
+            Assert.Contains("/Notes/Archived", drawerHtml);
+            Assert.Contains("Arquivadas", drawerHtml);
+            Assert.Contains("/Trash", drawerHtml);
+            Assert.Contains("Lixeira", drawerHtml);
+            Assert.Contains("Academia Mobile", drawerHtml);
+            Assert.Contains("/Categories", drawerHtml);
+            Assert.Contains("Gerenciar categorias", drawerHtml);
+        }
+    }
+
     private HttpClient CreateClientNoRedirect()
     {
         return _factory.CreateClient(new WebApplicationFactoryClientOptions

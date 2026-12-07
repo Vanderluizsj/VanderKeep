@@ -1,3 +1,5 @@
+@using System.IO
+@using Microsoft.AspNetCore.Html
 @using VKeeper.Aplicacao.Comum
 @{
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
@@ -31,7 +33,14 @@
         var displayName = User.FindFirst(CustomClaimTypes.DisplayName)?.Value
             ?? User.Identity?.Name
             ?? "Conta";
-        var sidebarContent = await Component.InvokeAsync("Sidebar");
+        var sidebarComponent = await Component.InvokeAsync("Sidebar");
+        string renderedSidebarHtml;
+        using (var sidebarWriter = new StringWriter())
+        {
+            sidebarComponent.WriteTo(sidebarWriter, HtmlEncoder);
+            renderedSidebarHtml = sidebarWriter.ToString();
+        }
+        var sidebarContent = new HtmlString(renderedSidebarHtml);
 
         <header class="vk-topbar sticky-top bg-dark text-white shadow-sm">
             <div class="container-fluid px-2 px-md-3 h-100 d-flex align-items-center gap-2 gap-md-3">
@@ -128,7 +137,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
                 </div>
                 <div class="offcanvas-body p-0">
-                    <div class="px-3 pt-3 pb-1 small text-muted">
+                    <div class="px-3 py-2 small text-muted border-bottom">
                         Olá, <strong class="text-dark">@displayName</strong>
                     </div>
                     @sidebarContent
